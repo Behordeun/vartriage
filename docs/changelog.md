@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ### Changed
 
 - **Coverage gate raised to 80%**: `vartriage/annotation/codon_resolver.py` is no longer excluded from coverage and now has direct unit tests against a synthetic FASTA (forward and reverse strand, split codons, frame offset, mitochondrial code, failure paths). `fail_under` goes from 75 to 80 (measured 80.07%).
+- **API clients now measured**: the `vartriage/api/` modules are no longer excluded from coverage. New mocked-transport tests cover network errors, retry exhaustion, unusable `Retry-After` values and CADD response parsing. Measured total is 80.96%.
 
 ### Fixed
 
