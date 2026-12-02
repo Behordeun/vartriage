@@ -15,7 +15,8 @@ All metrics include two-sided 95% Wilson score confidence intervals:
 | --- | --- | --- | --- |
 | Positive Predictive Value (PPV) | 0.916 | [0.907, 0.925] | 6,476 |
 | Overall Pathogenic Sensitivity | 0.473 | [0.461, 0.485] | 6,476 |
-| Truncating / Loss-of-Function Sensitivity | 0.911 | [0.898, 0.923] | 1,805 |
+| Nonsense Sensitivity | 0.815 | [0.798, 0.831] | 2,134 |
+| Splice-Site Sensitivity | 0.775 | [0.746, 0.800] | 918 |
 | Missense Sensitivity | 0.185 | [0.172, 0.198] | 3,319 |
 | Splice-Site Sensitivity | 0.559 | [0.518, 0.600] | 567 |
 | Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 21,506 |
@@ -56,9 +57,9 @@ Tools that report missense sensitivities of 70–85% on automated benchmarks typ
 
 VarTriage strictly refuses to artificially escalate missense variants. Holding unverified missense variants at VUS is the mathematically and clinically sound behavior for an audited pre-filter.
 
-#### 3. High Truncating Sensitivity (91.1%)
+#### 3. High Nonsense Sensitivity (81.5%)
 
-For null variants (nonsense and frameshift), loss of function is often the primary disease mechanism. When a gene possesses an established LoF mechanism (curated via ClinGen Haploinsufficiency Score 3 or 30), PVS1 fires at Very Strong (+8 points). Combined with PM2 at Supporting (+1 point) or protein length alteration (PM4, +2 points), the variant easily clears the Likely Pathogenic ($\ge +6$) or Pathogenic ($\ge +10$) threshold, achieving 91.1% sensitivity.
+For nonsense variants, loss of function is often the primary disease mechanism. When a gene possesses an established LoF mechanism (curated via ClinGen Haploinsufficiency Score 3 or 30), PVS1 fires at Very Strong (+8 points). Combined with PM2 at Supporting (+1 point) or protein length alteration (PM4, +2 points), the variant easily clears the Likely Pathogenic ($\ge +6$) or Pathogenic ($\ge +10$) threshold, achieving 81.5% sensitivity (1,740 of 2,134). The benchmark results label this stratum Nonsense and do not report frameshifts separately.
 
 #### 4. Understanding the Concordance Metric: Cohen's $\kappa$ = 0.135
 
@@ -369,7 +370,7 @@ Per-consequence results from the stored v1.2.0 strict-combining run (`results/co
 
 Intergenic has one P/LP and nine B/LB variants and is omitted. The stored results contain no per-class count of expert B/LB variants wrongly called P/LP, so per-class specificity cannot be reported from them; the overall false-positive count is 280 on the P/LP side (PPV 91.6%) and 298 on the B/LB side (benign PPV 86.1%).
 
-> **Open discrepancy.** The headline table and the "Truncating 91.1% (n = 1,805)" figure elsewhere in this guide do not match these stored per-class results: the Nonsense stratum is 81.5% (n = 2,134), and 1,805 is the number of null variants reassigned to PVS1 Very Strong (91.5% of them carry an expert Pathogenic assertion), which is a precision figure, not a sensitivity. The truncating figure needs to be re-derived from the benchmark run before it is cited. The missense row was corrected from n = 3,922 to n = 3,319.
+> **Correction.** Earlier versions of this guide and the README reported "Truncating 91.1% (n = 1,805)" and a missense n of 3,922. Neither is supported by the stored results. 1,805 is the number of null variants reassigned to PVS1 Very Strong (91.5% of them carry an expert Pathogenic assertion), which is a precision figure. The values above come from the stored per-class results.
 
 ### Missense sensitivity and predictor choice
 

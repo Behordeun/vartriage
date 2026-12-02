@@ -28,7 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ### Documentation
 
 - Per-consequence sensitivity and benign recall for the v1.2.0 eRepo benchmark, with the missense ceiling explained (PP3 Strong +4 plus PM2 Supporting +1 is a VUS) and the AlphaMissense/ESM1b evaluation status.
-- Corrected the missense sample size from 3,922 to 3,319 in the README and validation guide. The truncating-sensitivity figure (91.1%, n = 1,805) does not match the stored per-class results and is flagged in the validation guide for re-derivation.
+- Corrected the missense sample size from 3,922 to 3,319 in the README and validation guide. Replaced the unsupported "Truncating 91.1% (n = 1,805)" figure with the stored Nonsense (81.5%, n = 2,134) and Splice-Site (77.5%, n = 918) sensitivities; 1,805 is the PVS1-rescued variant count, not a sensitivity.
 
 ## [1.4.0] - 2026-11-11
 
