@@ -48,7 +48,7 @@ Reference files are cached after first parse. Subsequent runs load from cache in
 | Positive Predictive Value (PPV) | 0.916 | [0.907, 0.925] | 6,476 |
 | Overall Pathogenic Sensitivity | 0.473 | [0.461, 0.485] | 6,476 |
 | Truncating / LoF Sensitivity | 0.911 | [0.898, 0.923] | 1,805 |
-| Missense Sensitivity | 0.185 | [0.171, 0.200] | 3,922 |
+| Missense Sensitivity | 0.185 | [0.172, 0.198] | 3,319 |
 | Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 21,506 |
 
 All confidence intervals are 95% Wilson score intervals. Metrics reflect the shipped v1.2.0 production configuration (strict ClinGen SVI point combining, PM2 at Supporting [+1 point] per ClinGen SVI 2020 recommendations, and PVS1 Very Strong gated on established ClinGen loss-of-function disease mechanisms).
@@ -62,7 +62,7 @@ VarTriage is engineered as an **audited computational triage pre-filter and VUS 
 - **High Truncating Sensitivity (91.1%):** For null variants (nonsense, frameshift) in genes with an established LoF mechanism, PVS1 fires at Very Strong (+8 points), readily combining with rarity (PM2 Supporting, +1) to achieve guideline-concordant classification.
 - **Cohen's $\kappa$ (0.135):** Unweighted multi-class kappa evaluates five-tier agreement against expert panel assertions that draw upon clinical case histories, family studies, and functional assays. Because VarTriage conservatively holds missense variants lacking functional or case data at VUS, standard unweighted kappa penalizes each safe P $\to$ VUS triage holding as a total discordance. Directional misclassifications (Pathogenic inverted to Benign or vice versa) remain negligible.
 
-See [the validation guide](docs/validation.md) for full stratified breakdowns, concordance analyses, and methodology.
+Per-consequence sensitivity and benign recall, and the reasoning behind the missense ceiling, are in [Missense sensitivity and predictor choice](docs/validation.md#missense-sensitivity-and-predictor-choice). See [the validation guide](docs/validation.md) for full stratified breakdowns, concordance analyses, and methodology.
 
 **Known limitations:**
 
