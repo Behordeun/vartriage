@@ -138,10 +138,6 @@ omit = [
     # Abstract protocol definitions
     "vartriage/protocols.py",
     "vartriage/models/warnings.py",
-    # Optional backends (polars/pyranges not in base dev deps)
-    "vartriage/annotation/clinvar_polars.py",
-    "vartriage/annotation/consequence_pyranges.py",
-    "vartriage/annotation/frequency_polars.py",
     # PDF writer requires reportlab (optional dep)
     "vartriage/reporting/pdf_writer.py",
 ]

@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - **Coverage gate raised to 80%**: `vartriage/annotation/codon_resolver.py` is no longer excluded from coverage and now has direct unit tests against a synthetic FASTA (forward and reverse strand, split codons, frame offset, mitochondrial code, failure paths). `fail_under` goes from 75 to 80 (measured 80.07%).
 - **API clients now measured**: the `vartriage/api/` modules are no longer excluded from coverage. New mocked-transport tests cover network errors, retry exhaustion, unusable `Retry-After` values and CADD response parsing. Measured total is 80.96%.
+- **Optional backends now measured**: `clinvar_polars.py`, `consequence_pyranges.py` and `frequency_polars.py` are no longer excluded. Existing tests already cover them at 83-90%; the dev environment installs polars and pyranges.
 
 ### Fixed
 
