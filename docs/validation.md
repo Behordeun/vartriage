@@ -15,9 +15,9 @@ All metrics include two-sided 95% Wilson score confidence intervals:
 | --- | --- | --- | --- |
 | Positive Predictive Value (PPV) | 0.916 | [0.907, 0.925] | 6,476 |
 | Overall Pathogenic Sensitivity | 0.473 | [0.461, 0.485] | 6,476 |
-| Truncating / Loss-of-Function Sensitivity | 0.911 | [0.898, 0.923] | 1,805 |
-| Missense Sensitivity | 0.185 | [0.171, 0.200] | 3,922 |
-| Splice-Site Sensitivity | 0.559 | [0.518, 0.600] | 567 |
+| Nonsense Sensitivity | 0.815 | [0.798, 0.831] | 2,134 |
+| Splice-Site Sensitivity | 0.775 | [0.746, 0.800] | 918 |
+| Missense Sensitivity | 0.185 | [0.172, 0.198] | 3,319 |
 | Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 21,506 |
 
 ### Clinical Positioning: Computational Triage Pre-filter and VUS Stratifier
@@ -56,9 +56,9 @@ Tools that report missense sensitivities of 70–85% on automated benchmarks typ
 
 VarTriage strictly refuses to artificially escalate missense variants. Holding unverified missense variants at VUS is the mathematically and clinically sound behavior for an audited pre-filter.
 
-#### 3. High Truncating Sensitivity (91.1%)
+#### 3. High Nonsense Sensitivity (81.5%)
 
-For null variants (nonsense and frameshift), loss of function is often the primary disease mechanism. When a gene possesses an established LoF mechanism (curated via ClinGen Haploinsufficiency Score 3 or 30), PVS1 fires at Very Strong (+8 points). Combined with PM2 at Supporting (+1 point) or protein length alteration (PM4, +2 points), the variant easily clears the Likely Pathogenic ($\ge +6$) or Pathogenic ($\ge +10$) threshold, achieving 91.1% sensitivity.
+For nonsense variants, loss of function is often the primary disease mechanism. When a gene possesses an established LoF mechanism (curated via ClinGen Haploinsufficiency Score 3 or 30), PVS1 fires at Very Strong (+8 points). Combined with PM2 at Supporting (+1 point) or protein length alteration (PM4, +2 points), the variant easily clears the Likely Pathogenic ($\ge +6$) or Pathogenic ($\ge +10$) threshold, achieving 81.5% sensitivity (1,740 of 2,134). The benchmark results label this stratum Nonsense and do not report frameshifts separately.
 
 #### 4. Understanding the Concordance Metric: Cohen's $\kappa$ = 0.135
 
@@ -358,13 +358,42 @@ Unlike GIAB (which tests runtime and specificity on a healthy genome), the eRepo
 
 ### Stratified Performance by Consequence (v1.2.0 Shipped Release)
 
-On the ClinGen eRepo expert benchmark (6,476 Pathogenic / Likely Pathogenic variants):
+Per-consequence results from the stored v1.2.0 strict-combining run (`results/concordance_v1.2.0_headline.json` and `results/erepo_stratified.json` in `vartriage-acmg-concordance`; 15,334 variants, 6,476 expert P/LP and 5,233 expert B/LB). Intervals are 95% Wilson. "Benign recall" is the fraction of expert B/LB variants in that class that VarTriage calls Benign or Likely Benign.
 
-| Consequence Category | Sensitivity | 95% CI | n | Rationale / Driver Criteria |
-| --- | --- | --- | --- | --- |
-| Truncating (Frameshift / Nonsense) | 91.1% | [0.898, 0.923] | 1,805 | PVS1 Very Strong (+8) gated by ClinGen LoF mechanism + PM2 Supporting (+1) |
-| Splice-Site | 55.9% | [0.518, 0.600] | 567 | SpliceAI delta score $\ge 0.8$ triggers PVS1 Very Strong or Strong |
-| Missense | 18.5% | [0.171, 0.200] | 3,922 | PP3 Moderate/Strong (+2/+4) + PM2 Supporting (+1) correctly bound at VUS ($\le +5$) |
+| Consequence | Expert P/LP (n) | P/LP sensitivity | 95% CI | Expert B/LB (n) | Benign recall | 95% CI |
+| --- | --- | --- | --- | --- | --- | --- |
+| Missense | 3,319 | 18.5% (613) | [17.2, 19.8] | 1,594 | 40.6% (647) | [38.2, 43.0] |
+| Nonsense | 2,134 | 81.5% (1,740) | [79.8, 83.1] | 16 | 0.0% (0) | [0.0, 19.4] |
+| Splice-Site | 918 | 77.5% (711) | [74.6, 80.0] | 285 | 20.0% (57) | [15.8, 25.0] |
+| Synonymous | 104 | 0.0% (0) | [0.0, 3.6] | 3,329 | 33.9% (1,127) | [32.3, 35.5] |
+
+Intergenic has one P/LP and nine B/LB variants and is omitted. The stored results contain no per-class count of expert B/LB variants wrongly called P/LP, so per-class specificity cannot be reported from them; the overall false-positive count is 280 on the P/LP side (PPV 91.6%) and 298 on the B/LB side (benign PPV 86.1%).
+
+> **Correction.** Earlier versions of this guide and the README reported "Truncating 91.1% (n = 1,805)" and a missense n of 3,922. Neither is supported by the stored results. 1,805 is the number of null variants reassigned to PVS1 Very Strong (91.5% of them carry an expert Pathogenic assertion), which is a precision figure. The values above come from the stored per-class results.
+
+### Missense sensitivity and predictor choice
+
+The 18.5% missense sensitivity is mostly a property of the point system, not of REVEL.
+
+- **Arithmetic ceiling.** PP3 tops out at Strong (+4) and PM2 is held at Supporting (+1), so computational evidence plus rarity reaches +5, which is a VUS. Likely Pathogenic needs +6. A missense variant clears that only with another independent criterion (PM1, PM5, PS1, or case-level evidence). A more accurate predictor changes which variants earn PP3, but cannot lift them over the line on its own.
+- **Where a predictor does matter.** REVEL is matched for 52.8% of the benchmark variants, and removing it costs 9.0 percentage points of overall sensitivity (ablation `no_revel`, 47.3% to 38.3%). A predictor with full missense coverage mainly helps variants that currently have no PP3 or BP4 at all.
+- **AlphaMissense and ESM1b (not integrated in this release).** Both were calibrated for PP3/BP4 in Bergquist et al. 2025 (Genet Med, doi:10.1016/j.gim.2025.101402), where all three tools evaluated reached Strong pathogenic evidence. Integration is deferred because (1) this release has not verified the license terms or file size of the genome-wide score files, which must be checked before bundling or downloading them, (2) the calibrated cutoffs from that paper are not yet in `classification/acmg.py`, and (3) a switch must show a measured before/after delta first. Until then PP3/BP4 use REVEL (Pejaver et al. 2022 thresholds), with CADD as the fallback.
+- **Single-tool rule.** ClinGen guidance asks for one predefined tool per classification, so a swap replaces REVEL rather than adding a second vote.
+
+#### Missense regression check on GIAB
+
+GIAB HG002 has no pathogenic truth set, so it cannot measure sensitivity. It does measure the specificity side on a healthy genome: how many missense variants reach P/LP, how often PP3 and BP4 fire, and REVEL coverage. `vartriage.validation.missense_regression` summarises the missense subset of a pipeline JSON and compares it with a stored baseline:
+
+```bash
+./scripts/validate_giab.sh --output-dir validation_results --region chr22
+python -m vartriage.validation.missense_regression <one results json from validation_results/results/> \
+    --write-baseline missense_baseline_before.json
+# change predictor or thresholds, rerun the pipeline, then:
+python -m vartriage.validation.missense_regression <new results json> \
+    --baseline missense_baseline_before.json
+```
+
+It exits 2 when the input has no Missense variants, has no `variants` key, or when `--baseline` and `--write-baseline` name the same file. It exits 1 if the missense count changes, the P/LP rate rises by more than 0.002 (absolute), or the PP3, BP4 or REVEL-coverage rate moves by more than 0.02. No baseline is committed yet: generate it from a fresh GIAB run on the release you are comparing against. Sensitivity changes must still be measured on the eRepo benchmark.
 
 ### Interpretation (v1.2.0)
 

@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+
+- **Missense regression check**: `python -m vartriage.validation.missense_regression` summarises the Missense subset of a pipeline JSON (P/LP rate, PP3 and BP4 rates, REVEL coverage) and compares it with a stored baseline, so predictor or threshold changes have a measurable before/after delta on GIAB.
+
 ### Changed
 
 - **CLI now measured; coverage gate raised to 85%**: `vartriage/cli.py` and `vartriage/bundle/cli.py` are no longer excluded. New tests run every subcommand (`main`, `qc`, `sv`, `cohort`, `remote`, `bundle`) against small VCFs in `tests/fixtures/`, with a stub bundle registry, downloader and transformer. Measured total is 85.32%, so `fail_under` goes from 80 to 85.
@@ -20,6 +24,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 - **Clinical output without patient metadata**: `--output-format clinical-*` without `--patient-id` or `--panel-name` crashed with a `ValueError` traceback. It now prints a one-line error and exits with code 2, as the code comment already claimed.
 - **Minus-strand codon resolution**: `CodonResolver` reverse-complemented codons that were already collected in CDS order, so every minus-strand SNV was resolved against a scrambled codon (for example `ATG` read as `GTA`), giving wrong amino acid changes and synonymous/nonsense calls. Codons are now complemented without reversal.
 - **Contig missing from the reference FASTA**: `CodonResolver.resolve` now returns `None` instead of raising `KeyError`, as its docstring promises.
+
+### Documentation
+
+- Per-consequence sensitivity and benign recall for the v1.2.0 eRepo benchmark, with the missense ceiling explained (PP3 Strong +4 plus PM2 Supporting +1 is a VUS) and the AlphaMissense/ESM1b evaluation status.
+- Corrected the missense sample size from 3,922 to 3,319 in the README and validation guide. Replaced the unsupported "Truncating 91.1% (n = 1,805)" figure with the stored Nonsense (81.5%, n = 2,134) and Splice-Site (77.5%, n = 918) sensitivities; 1,805 is the PVS1-rescued variant count, not a sensitivity.
 
 ## [1.4.0] - 2026-11-11
 
