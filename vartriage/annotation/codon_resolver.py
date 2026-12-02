@@ -236,14 +236,15 @@ class CodonResolver:
             try:
                 base = self._fasta.fetch(transcript.chrom, gpos, gpos + 1).upper()
                 bases.append(base)
-            except (ValueError, IndexError):
+            except (KeyError, ValueError, IndexError):
                 return None
 
         codon = "".join(bases)
 
-        # For negative strand, reverse complement to get sense orientation
+        # Positions were gathered in CDS (sense) order, so on the minus strand
+        # each base only needs complementing; reversing would scramble the codon.
         if transcript.strand == "-":
-            codon = reverse_complement(codon)
+            codon = reverse_complement(codon)[::-1]
 
         return codon
 

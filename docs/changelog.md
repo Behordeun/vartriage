@@ -6,7 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.0, below._
+### Fixed
+
+- **Minus-strand codon resolution**: `CodonResolver` reverse-complemented codons that were already collected in CDS order, so every minus-strand SNV was resolved against a scrambled codon (for example `ATG` read as `GTA`), giving wrong amino acid changes and synonymous/nonsense calls. Codons are now complemented without reversal.
+- **Contig missing from the reference FASTA**: `CodonResolver.resolve` now returns `None` instead of raising `KeyError`, as its docstring promises.
 
 ## [1.4.0] - 2026-11-11
 
