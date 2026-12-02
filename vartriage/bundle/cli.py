@@ -314,9 +314,13 @@ def _cmd_download_all(
         print(f"No bundles available for {build}.", file=sys.stderr)
         return 1
 
-    storage_path = _resolve_storage_path(
-        getattr(args, "dest", None), config.storage_path
-    )
+    try:
+        storage_path = _resolve_storage_path(
+            getattr(args, "dest", None), config.storage_path
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     storage = BundleStorage(storage_path)
     show_progress = not getattr(args, "no_progress", False)
     strict_checksum = (

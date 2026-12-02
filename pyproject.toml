@@ -132,9 +132,6 @@ source_pkgs = ["vartriage"]
 branch = false
 relative_files = true
 omit = [
-    # CLI entry points tested via integration/CI, not unit tests
-    "vartriage/cli.py",
-    "vartriage/bundle/cli.py",
     # Abstract protocol definitions
     "vartriage/protocols.py",
     "vartriage/models/warnings.py",
@@ -143,7 +140,7 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 80
+fail_under = 85
 exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",

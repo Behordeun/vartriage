@@ -71,9 +71,11 @@ pytest -m "not slow"
 
 ### Coverage
 
-CI measures coverage with `coverage run -m pytest tests/` followed by `coverage report`, and fails below the `fail_under` value in `[tool.coverage.report]` in `pyproject.toml` (currently 80%). Run the same two commands locally to get the CI number. `pytest --cov` can report lower totals because module-level lines are imported before measurement starts.
+CI measures coverage with `coverage run -m pytest tests/` followed by `coverage report`, and fails below the `fail_under` value in `[tool.coverage.report]` in `pyproject.toml` (currently 85%). Run the same two commands locally to get the CI number. `pytest --cov` can report lower totals because module-level lines are imported before measurement starts.
 
-Modules listed under `omit` in `[tool.coverage.run]` are not measured. The aim is to shrink that list, so do not add to it; write tests instead. The gate is raised in steps (75, 80, 85) only after the measured total clears the new value.
+Modules listed under `omit` in `[tool.coverage.run]` are not measured. The aim is to shrink that list, so do not add to it; write tests instead. Only `protocols.py`, `models/warnings.py` and `reporting/pdf_writer.py` are still excluded. The gate was raised in steps (75, 80, 85) and each bump needs a measured total above the new value.
+
+CLI tests (`tests/unit/test_cli_commands.py`, `tests/unit/test_bundle_cli.py`) call `vartriage.cli.main` with the fixture VCFs in `tests/fixtures/`. They need no reference data and no network.
 
 ## Type Checking
 
