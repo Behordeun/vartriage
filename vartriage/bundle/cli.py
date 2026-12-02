@@ -192,9 +192,13 @@ def _cmd_download(
         return 1
 
     # Set up storage
-    storage_path = _resolve_storage_path(
-        getattr(args, "dest", None), config.storage_path
-    )
+    try:
+        storage_path = _resolve_storage_path(
+            getattr(args, "dest", None), config.storage_path
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     storage = BundleStorage(storage_path)
     storage.ensure_dirs(build, bundle_name)
 

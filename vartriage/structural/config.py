@@ -8,6 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from vartriage.structural.models import SVType
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,8 @@ class SVTriageConfig:
     include_benign : bool
         Whether to include Benign/Likely_Benign SVs in output.
         Default is False (only VUS and above).
+    sv_types : Optional[frozenset[SVType]]
+        Restrict triage to these SV types. None (default) keeps all types.
 
     Raises
     ------
@@ -84,6 +90,7 @@ class SVTriageConfig:
     batch_size: int = 5_000
     output_format: str = "json"
     include_benign: bool = False
+    sv_types: frozenset[SVType] | None = None
 
     def __post_init__(self) -> None:
         if not (1 <= self.min_sv_size <= 10_000_000):

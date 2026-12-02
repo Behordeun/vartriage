@@ -1159,7 +1159,18 @@ def _run_sv_cli(argv: list[str]) -> None:
         sys.exit(1)
 
     from vartriage.structural.config import SVTriageConfig
+    from vartriage.structural.models import SVType
     from vartriage.structural.pipeline import SVTriagePipeline
+
+    sv_types: frozenset[SVType] | None = None
+    if args.sv_types:
+        try:
+            sv_types = frozenset(
+                SVType(t.strip().upper()) for t in args.sv_types.split(",") if t.strip()
+            )
+        except ValueError as exc:
+            print(f"Error: invalid --sv-types: {exc}", file=sys.stderr)
+            sys.exit(2)
 
     try:
         config = SVTriageConfig(
@@ -1171,6 +1182,8 @@ def _run_sv_cli(argv: list[str]) -> None:
             pathogenic_regions_path=args.pathogenic_regions,
             benign_regions_path=args.benign_regions,
             min_sv_size=args.min_sv_size,
+            max_sv_size=args.max_sv_size,
+            sv_types=sv_types,
             max_allele_frequency=args.max_af,
             reciprocal_overlap=args.reciprocal_overlap,
             whole_gene_threshold=args.whole_gene_threshold,
