@@ -41,7 +41,7 @@ Options:
 
 - `--bundle NAME` - bundle to download (required)
 - `--build BUILD` - genome build, default from config (grch38)
-- `--dest DIR` - custom storage directory
+- `--dest DIR` - custom storage directory, given as a path relative to the configured storage root (absolute paths and paths that escape the root are rejected with exit code 1)
 - `--no-transform` - download raw file only, skip TSV conversion
 - `--no-progress` - suppress progress bar
 - `--strict-checksums` - enforce download checksum verification, rejecting bundles lacking recorded SHA-256 digests
