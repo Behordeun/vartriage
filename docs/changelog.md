@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Fixed
 
+- **Clinical output without patient metadata**: `--output-format clinical-*` without `--patient-id` or `--panel-name` crashed with a `ValueError` traceback. It now prints a one-line error and exits with code 2, as the code comment already claimed.
 - **Minus-strand codon resolution**: `CodonResolver` reverse-complemented codons that were already collected in CDS order, so every minus-strand SNV was resolved against a scrambled codon (for example `ATG` read as `GTA`), giving wrong amino acid changes and synonymous/nonsense calls. Codons are now complemented without reversal.
 - **Contig missing from the reference FASTA**: `CodonResolver.resolve` now returns `None` instead of raising `KeyError`, as its docstring promises.
 

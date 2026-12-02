@@ -794,11 +794,15 @@ def _build_clinical_config(
         Literal["clinical-pdf", "clinical-html", "clinical-docx"],
         output_format,
     )
-    return _CRC(
-        patient_id=args.patient_id,
-        panel_name=args.panel_name,
-        output_format=clinical_fmt,
-    )
+    try:
+        return _CRC(
+            patient_id=args.patient_id,
+            panel_name=args.panel_name,
+            output_format=clinical_fmt,
+        )
+    except ValueError as exc:
+        print(f"Error: {exc} (use --patient-id and --panel-name)", file=sys.stderr)
+        sys.exit(2)
 
 
 def _build_inheritance_config(
