@@ -15,6 +15,7 @@ chrM: "TGG" (Trp); TGA is Trp in the mitochondrial code, stop in the nuclear one
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pysam
@@ -60,13 +61,15 @@ def index() -> TranscriptCDSIndex:
 
 
 @pytest.fixture()
-def resolver(fasta_path: Path, index: TranscriptCDSIndex):
+def resolver(fasta_path: Path, index: TranscriptCDSIndex) -> Iterator[CodonResolver]:
     r = CodonResolver(fasta_path, index)
     yield r
     r.close()
 
 
-def _res(r: CodonResolver, chrom: str, pos0: int, ref: str, alt: str, tx: str | None):
+def _res(
+    r: CodonResolver, chrom: str, pos0: int, ref: str, alt: str, tx: str | None
+) -> CodonContext | None:
     return r.resolve(chrom, pos0 + 1, ref, alt, transcript_id=tx)
 
 

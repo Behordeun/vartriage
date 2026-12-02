@@ -5,6 +5,7 @@ All HTTP traffic goes through httpx.MockTransport; nothing touches the network.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -46,7 +47,7 @@ def _base(tmp_path: Path, handler: object, retries: int = 3) -> BaseAPIClient:
 
 
 @pytest.fixture(autouse=True)
-def _no_sleep():
+def _no_sleep() -> Iterator[None]:
     with patch("vartriage.api._base.time.sleep"):
         yield
 
