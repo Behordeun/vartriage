@@ -69,6 +69,12 @@ To skip slow performance benchmarks during local development:
 pytest -m "not slow"
 ```
 
+### Coverage
+
+CI measures coverage with `coverage run -m pytest tests/` followed by `coverage report`, and fails below the `fail_under` value in `[tool.coverage.report]` in `pyproject.toml` (currently 80%). Run the same two commands locally to get the CI number. `pytest --cov` can report lower totals because module-level lines are imported before measurement starts.
+
+Modules listed under `omit` in `[tool.coverage.run]` are not measured. The aim is to shrink that list, so do not add to it; write tests instead. The gate is raised in steps (75, 80, 85) only after the measured total clears the new value.
+
 ## Type Checking
 
 Strict mypy is enforced:

@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Changed
+
+- **Coverage gate raised to 80%**: `vartriage/annotation/codon_resolver.py` is no longer excluded from coverage and now has direct unit tests against a synthetic FASTA (forward and reverse strand, split codons, frame offset, mitochondrial code, failure paths). `fail_under` goes from 75 to 80 (measured 80.07%).
+
 ### Fixed
 
 - **Minus-strand codon resolution**: `CodonResolver` reverse-complemented codons that were already collected in CDS order, so every minus-strand SNV was resolved against a scrambled codon (for example `ATG` read as `GTA`), giving wrong amino acid changes and synonymous/nonsense calls. Codons are now complemented without reversal.
