@@ -29,6 +29,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - Per-consequence sensitivity and benign recall for the v1.2.0 eRepo benchmark, with the missense ceiling explained (PP3 Strong +4 plus PM2 Supporting +1 is a VUS) and the AlphaMissense/ESM1b evaluation status.
 - Corrected the missense sample size from 3,922 to 3,319 in the README and validation guide. Replaced the unsupported "Truncating 91.1% (n = 1,805)" figure with the stored Nonsense (81.5%, n = 2,134) and Splice-Site (77.5%, n = 918) sensitivities; 1,805 is the PVS1-rescued variant count, not a sensitivity.
+- Exact effect of the 1.1.0 change that applies PM2 at Supporting strength, measured on 2026-10-08 by classifying the committed evidence tags of the 20,160 evaluable eRepo variants (18,151 carry PM2) through `classify_by_points` at both strengths: 1,814 variants (9.0%) move one tier toward uncertainty, 1,384 Likely Pathogenic to VUS and 430 VUS to Likely Benign, and the Pathogenic and Benign tiers are unchanged. Joined to the 12,203 matched expert Pathogenic and Likely Pathogenic variants, pathogenic sensitivity falls from 0.58 to 0.50, a 7.7 point decrease (935 fewer detected). The 1.1.0 entry's "roughly 8%" figure is an approximation of the 9.0% transition rate, and an earlier measurement that showed no detection loss used a narrower cohort and is superseded. The strength is still overridable per call with `strength_overrides`.
 
 ## [1.4.0] - 2026-11-11
 
