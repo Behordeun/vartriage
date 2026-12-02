@@ -18,7 +18,6 @@ All metrics include two-sided 95% Wilson score confidence intervals:
 | Nonsense Sensitivity | 0.815 | [0.798, 0.831] | 2,134 |
 | Splice-Site Sensitivity | 0.775 | [0.746, 0.800] | 918 |
 | Missense Sensitivity | 0.185 | [0.172, 0.198] | 3,319 |
-| Splice-Site Sensitivity | 0.559 | [0.518, 0.600] | 567 |
 | Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 21,506 |
 
 ### Clinical Positioning: Computational Triage Pre-filter and VUS Stratifier
@@ -387,14 +386,14 @@ GIAB HG002 has no pathogenic truth set, so it cannot measure sensitivity. It doe
 
 ```bash
 ./scripts/validate_giab.sh --output-dir validation_results --region chr22
-python -m vartriage.validation.missense_regression validation_results/results/giab_chr22_*.json \
+python -m vartriage.validation.missense_regression <one results json from validation_results/results/> \
     --write-baseline missense_baseline_before.json
 # change predictor or thresholds, rerun the pipeline, then:
-python -m vartriage.validation.missense_regression new_results.json \
+python -m vartriage.validation.missense_regression <new results json> \
     --baseline missense_baseline_before.json
 ```
 
-It exits 1 if the missense count changes, the P/LP rate rises by more than 0.002 (absolute), or the PP3, BP4 or REVEL-coverage rate moves by more than 0.02. No baseline is committed yet: generate it from a fresh GIAB run on the release you are comparing against. Sensitivity changes must still be measured on the eRepo benchmark.
+It exits 2 when the input has no Missense variants, has no `variants` key, or when `--baseline` and `--write-baseline` name the same file. It exits 1 if the missense count changes, the P/LP rate rises by more than 0.002 (absolute), or the PP3, BP4 or REVEL-coverage rate moves by more than 0.02. No baseline is committed yet: generate it from a fresh GIAB run on the release you are comparing against. Sensitivity changes must still be measured on the eRepo benchmark.
 
 ### Interpretation (v1.2.0)
 

@@ -82,7 +82,12 @@ def compare(
 
 def _load_variants(path: Path) -> list[dict[str, Any]]:
     data = json.loads(path.read_text())
-    variants = data["variants"] if isinstance(data, dict) else data
+    if isinstance(data, dict):
+        if "variants" not in data:
+            raise ValueError(f"{path}: JSON object has no 'variants' key")
+        variants = data["variants"]
+    else:
+        variants = data
     if not isinstance(variants, list):
         raise ValueError(f"{path}: expected a list of variants")
     return variants
@@ -95,7 +100,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--write-baseline", type=Path, help="Write summary here")
     args = parser.parse_args(argv)
 
-    summary = summarize(_load_variants(args.results))
+    if args.baseline and args.baseline == args.write_baseline:
+        print("Error: --baseline and --write-baseline must differ", file=sys.stderr)
+        return 2
+    try:
+        summary = summarize(_load_variants(args.results))
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    if summary["n_missense"] == 0:
+        print(f"Error: {args.results} has no Missense variants", file=sys.stderr)
+        return 2
     print(json.dumps(summary, indent=2))
     if args.write_baseline:
         args.write_baseline.write_text(json.dumps(summary, indent=2) + "\n")

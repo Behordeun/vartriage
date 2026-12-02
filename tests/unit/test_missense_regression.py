@@ -77,3 +77,38 @@ def test_cli_baseline_roundtrip(
     results.write_text(json.dumps({"variants": changed}))
     assert main([str(results), "--baseline", str(base)]) == 1
     assert "REGRESSION" in capsys.readouterr().err
+
+
+def test_cli_rejects_dict_without_variants_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    results = tmp_path / "r.json"
+    results.write_text(json.dumps({"calls": VARIANTS}))
+    assert main([str(results)]) == 2
+    assert "no 'variants' key" in capsys.readouterr().err
+
+
+def test_cli_rejects_results_without_missense(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    results = tmp_path / "r.json"
+    results.write_text(json.dumps([_v("Synonymous", "VUS", [], None)]))
+    base = tmp_path / "b.json"
+    assert main([str(results), "--write-baseline", str(base)]) == 2
+    assert not base.exists()
+    assert "no Missense variants" in capsys.readouterr().err
+
+
+def test_cli_rejects_same_baseline_and_write_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    results = tmp_path / "r.json"
+    results.write_text(json.dumps(VARIANTS))
+    base = tmp_path / "b.json"
+    base.write_text("{}")
+    assert (
+        main([str(results), "--baseline", str(base), "--write-baseline", str(base)])
+        == 2
+    )
+    assert base.read_text() == "{}"
+    assert "must differ" in capsys.readouterr().err
