@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -47,9 +47,9 @@ def _base(tmp_path: Path, handler: object, retries: int = 3) -> BaseAPIClient:
 
 
 @pytest.fixture(autouse=True)
-def _no_sleep() -> Iterator[None]:
-    with patch("vartriage.api._base.time.sleep"):
-        yield
+def _no_sleep() -> Iterator[MagicMock]:
+    with patch("vartriage.api._base.time.sleep") as slept:
+        yield slept
 
 
 class TestNetworkErrors:
@@ -87,7 +87,7 @@ class TestNetworkErrors:
 class TestRetryAfter:
     @pytest.mark.parametrize("header", ["soon", "500"])
     def test_unusable_retry_after_falls_back_to_backoff(
-        self, tmp_path: Path, header: str
+        self, tmp_path: Path, header: str, _no_sleep: MagicMock
     ) -> None:
         calls = [0]
 
@@ -100,6 +100,7 @@ class TestRetryAfter:
         client = _base(tmp_path, handler)
         assert client.request("GET", "/x").status_code == 200
         assert calls[0] == 2
+        _no_sleep.assert_called_once_with(1)
 
 
 def _cadd(tmp_path: Path) -> CADDClient:

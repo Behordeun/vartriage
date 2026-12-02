@@ -126,7 +126,11 @@ class SVTriagePipeline:
             min_size=self._config.min_sv_size,
             max_size=self._config.max_sv_size,
             min_quality=self._config.min_quality,
-            sv_types=set(self._config.sv_types) if self._config.sv_types else None,
+            sv_types=(
+                set(self._config.sv_types)
+                if self._config.sv_types is not None
+                else None
+            ),
         ) as parser:
             annotated = annotator.annotate(iter(parser))
             scored = scorer.score(annotated)

@@ -1171,6 +1171,9 @@ def _run_sv_cli(argv: list[str]) -> None:
         except ValueError as exc:
             print(f"Error: invalid --sv-types: {exc}", file=sys.stderr)
             sys.exit(2)
+        if not sv_types:
+            print("Error: --sv-types names no SV types", file=sys.stderr)
+            sys.exit(2)
 
     try:
         config = SVTriageConfig(

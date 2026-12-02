@@ -6,6 +6,7 @@ few bytes to a temporary storage root, and transforms are replaced by fakes.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -155,10 +156,13 @@ class TestDownloadSingle:
         assert code == 0
 
     def test_no_transform_keeps_raw_file(
-        self, capsys: pytest.CaptureFixture[str]
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
     ) -> None:
         code, out, _ = run(capsys, "download", "--bundle", "alpha", "--no-transform")
         assert code == 0 and "Transforming" not in out
+        files = [p for p in (tmp_path / "bundles").rglob("*") if p.is_file()]
+        assert any(p.read_bytes() == b"raw data" for p in files)
+        assert not any(p.suffix == ".tsv" for p in files)
 
     def test_download_error(self, capsys: pytest.CaptureFixture[str]) -> None:
         FakeDownloader.fail = True
@@ -231,8 +235,6 @@ class TestVerify:
     ) -> None:
         bundle_dir = self._install(capsys)
         manifest = bundle_dir / "manifest.json"
-        import json
-
         data = json.loads(manifest.read_text())
         data["transformed_checksum"] = ""
         manifest.write_text(json.dumps(data))
@@ -243,8 +245,11 @@ class TestVerify:
 class TestListAndRegistry:
     def test_list_marks_installed(self, capsys: pytest.CaptureFixture[str]) -> None:
         run(capsys, "download", "--bundle", "alpha")
-        code, out, _ = run(capsys, "list")
-        assert code == 0 and "installed" in out and "available" in out
+        code, out, _ = run(capsys, "list", "--json")
+        assert code == 0
+        status = {b["name"]: b["status"] for b in json.loads(out)}
+        assert status["alpha"] == "installed"
+        assert status["beta"] == "available"
 
     def test_list_json_has_all_bundles(
         self, capsys: pytest.CaptureFixture[str]

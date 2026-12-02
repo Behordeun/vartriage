@@ -183,6 +183,27 @@ class TestSv:
             "DEL"
         ]
 
+    def test_max_sv_size_alone_drops_larger_svs(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        out_path = tmp_path / "sv.json"
+        code, _, _ = run(
+            capsys, "sv", "--sv-vcf", str(SV_VCF), "--output", str(out_path),
+            "--max-sv-size", "9000",
+        )  # fmt: skip
+        assert code == 0
+        types = [v["sv_type"] for v in json.loads(out_path.read_text())["variants"]]
+        assert types == ["DEL"]
+
+    def test_empty_sv_types_exits_2(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        code, _, err = run(
+            capsys, "sv", "--sv-vcf", str(SV_VCF), "--output", str(tmp_path / "o"),
+            "--sv-types", ",",
+        )  # fmt: skip
+        assert code == 2 and "no SV types" in err
+
     def test_unknown_sv_type_exits_2(
         self, capsys: pytest.CaptureFixture[str], tmp_path: Path
     ) -> None:

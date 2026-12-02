@@ -51,7 +51,7 @@ vartriage sv [OPTIONS]
 | `--benign-regions` | None | Known benign CNV regions BED |
 | `--min-sv-size` | 50 | Minimum SV size (bp) |
 | `--max-sv-size` | 0 | Maximum SV size (0 = no limit) |
-| `--sv-types` | all | Comma-separated: DEL,DUP,INV,INS,BND,CNV (an unknown type exits with code 2) |
+| `--sv-types` | all | Comma-separated: DEL,DUP,INV,INS,BND,CNV (an unknown type, or a value that names no types, exits with code 2) |
 | `--max-af` | 0.01 | Maximum population frequency |
 | `--min-quality` | 20.0 | Minimum QUAL threshold |
 | `--reciprocal-overlap` | 0.5 | Minimum reciprocal overlap for frequency match |
@@ -158,7 +158,7 @@ config = SVTriageConfig(
     pathogenic_regions_path=Path("clingen_pathogenic_regions.bed"),
     benign_regions_path=Path("clingen_benign_regions.bed"),
     max_sv_size=5_000_000,  # 0 (default) means no upper limit
-    sv_types=frozenset({SVType.DEL, SVType.DUP}),  # None (default) keeps all types
+    sv_types=frozenset({SVType.DEL, SVType.DUP}),  # None (default) keeps all types; an empty set keeps none
 )
 
 pipeline = SVTriagePipeline(config)
