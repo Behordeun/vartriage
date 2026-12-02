@@ -188,7 +188,7 @@ When `--reference-fasta` is provided, the annotation engine uses a two-step proc
 1. `TranscriptCDSIndex` builds a per-transcript exon map from GTF CDS features, mapping genomic coordinates to CDS positions with strand awareness.
 2. `CodonResolver` extracts the reference codon from the FASTA (handling split codons at exon junctions), substitutes the variant base, translates both codons via `genetic_code.translate_codon()`, and compares amino acids.
 
-This correctly distinguishes synonymous, missense, and nonsense changes. Without the FASTA, the positional heuristic ("SNV in CDS = Missense") is used as a fallback.
+On the minus strand the codon is complemented base by base in CDS order (not reversed), and `resolve()` returns `None` when the contig is absent from the FASTA or the codon is incomplete. This correctly distinguishes synonymous, missense, and nonsense changes. Without the FASTA, the positional heuristic ("SNV in CDS = Missense") is used as a fallback.
 
 ## Variant normalization (v0.8.0+)
 

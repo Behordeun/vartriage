@@ -1,0 +1,8 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr1,length=248956422>
+##INFO=<ID=SVTYPE,Number=1,Type=String,Description="Type">
+##INFO=<ID=END,Number=1,Type=Integer,Description="End">
+##INFO=<ID=SVLEN,Number=1,Type=Integer,Description="Length">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+chr1	1000	del1	N	<DEL>	.	PASS	SVTYPE=DEL;END=6000;SVLEN=-5000
+chr1	20000	dup1	N	<DUP>	.	PASS	SVTYPE=DUP;END=30000;SVLEN=10000

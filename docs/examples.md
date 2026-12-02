@@ -654,10 +654,10 @@ vartriage bundle download --bundle clinvar
 vartriage --vcf input.vcf.gz --output out.json --use-bundles
 ```
 
-Or pass `--dest` for a single download:
+Or pass `--dest` for a single download. The path is relative to the storage root; absolute paths are rejected:
 
 ```bash
-vartriage bundle download --bundle clinvar --dest /tmp/bundles
+vartriage bundle download --bundle clinvar --dest project_a
 ```
 
 ### GRCh37 builds

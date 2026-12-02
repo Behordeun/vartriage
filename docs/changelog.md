@@ -6,7 +6,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.0, below._
+### Changed
+
+- **CLI now measured; coverage gate raised to 85%**: `vartriage/cli.py` and `vartriage/bundle/cli.py` are no longer excluded. New tests run every subcommand (`main`, `qc`, `sv`, `cohort`, `remote`, `bundle`) against small VCFs in `tests/fixtures/`, with a stub bundle registry, downloader and transformer. Measured total is 85.32%, so `fail_under` goes from 80 to 85.
+- **Coverage gate raised to 80%**: `vartriage/annotation/codon_resolver.py` is no longer excluded from coverage and now has direct unit tests against a synthetic FASTA (forward and reverse strand, split codons, frame offset, mitochondrial code, failure paths). `fail_under` goes from 75 to 80 (measured 80.07%).
+- **API clients now measured**: the `vartriage/api/` modules are no longer excluded from coverage. New mocked-transport tests cover network errors, retry exhaustion, unusable `Retry-After` values and CADD response parsing. Measured total is 80.96%.
+- **Optional backends now measured**: `clinvar_polars.py`, `consequence_pyranges.py` and `frequency_polars.py` are no longer excluded. Existing tests already cover them at 83-90%; the dev environment installs polars and pyranges.
+
+### Fixed
+
+- **`vartriage sv` filters ignored**: `--max-sv-size` and `--sv-types` were parsed but never applied, so every SV was triaged regardless. Both now take effect; an unknown type, or a value that names no types, exits with code 2. `SVTriageConfig` gains an `sv_types` field, where `None` means no filter and an empty set keeps nothing.
+- **`vartriage bundle download --dest`**: an absolute or escaping path (including with `--all`) crashed with a `ValueError` traceback. It now prints the error and exits with code 1.
+- **Clinical output without patient metadata**: `--output-format clinical-*` without `--patient-id` or `--panel-name` crashed with a `ValueError` traceback. It now prints a one-line error and exits with code 2, as the code comment already claimed.
+- **Minus-strand codon resolution**: `CodonResolver` reverse-complemented codons that were already collected in CDS order, so every minus-strand SNV was resolved against a scrambled codon (for example `ATG` read as `GTA`), giving wrong amino acid changes and synonymous/nonsense calls. Codons are now complemented without reversal.
+- **Contig missing from the reference FASTA**: `CodonResolver.resolve` now returns `None` instead of raising `KeyError`, as its docstring promises.
 
 ## [1.4.0] - 2026-11-11
 

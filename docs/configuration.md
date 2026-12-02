@@ -149,7 +149,7 @@ config = ClinicalReportConfig(
 )
 ```
 
-Raises `ValueError` at construction if `patient_id` or `panel_name` is empty or whitespace-only.
+Raises `ValueError` at construction if `patient_id` or `panel_name` is empty or whitespace-only. On the command line, a `clinical-*` output format without `--patient-id` and `--panel-name` prints an error and exits with code 2.
 
 The clinical report produces:
 
