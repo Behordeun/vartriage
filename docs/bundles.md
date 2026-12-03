@@ -40,8 +40,8 @@ vartriage bundle download --bundle revel --no-progress
 
 Options:
 
-- `--bundle NAME` - bundle to download (required unless `--all` is given). `--bundle gnomad-sv` exits with code 1 before downloading anything, because its transform type is unknown; add `--no-transform` to fetch the raw file
-- `--all` - download every bundle available for the build, skipping those already installed, using `download_concurrency` parallel downloads. `--dest` and the other options apply as for a single bundle. `gnomad-sv` has no working transform, so without `--no-transform` the run prints "Skipping 'gnomad-sv': Unknown transform type: sv_vcf_to_bed ...", installs the other bundles and exits with code 1. With `--no-transform` it also fetches the raw gnomAD-SV VCF, which is not usable as a reference
+- `--bundle NAME` - bundle to download (required unless `--all` is given). `--bundle gnomad-sv` downloads the gnomAD-SV sites VCF (about 1 GB) and converts it to the BED that `vartriage sv --gnomad-sv` reads (see Structural Variants)
+- `--all` - download every bundle available for the build, skipping those already installed, using `download_concurrency` parallel downloads. `--dest` and the other options apply as for a single bundle. `gnomad-sv` is included and converted to a BED like the others.
 - `--build BUILD` - genome build, default from config (grch38)
 - `--dest DIR` - custom storage directory, given as a path relative to the configured storage root (absolute paths and paths that escape the root are rejected with exit code 1)
 - `--no-transform` - download raw file only, skip TSV conversion
@@ -150,7 +150,7 @@ strict_checksums = false
 
 The loader also parses `auto_verify` and `[bundle.proxy]` keys, but nothing reads them, so they have no effect. Setting `auto_verify = false` or a non-empty proxy value now logs a warning saying so. Downloads use Python's urllib, which honours the standard `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
 
-When `strict_checksums` is enabled (or `VARTRIAGE_STRICT_CHECKSUMS=1`), `bundle download` and `bundle verify` require valid, non-empty SHA-256 digests. Strict mode is not applied when `--use-bundles` resolves paths for the pipeline. The bundled registry currently records no raw SHA-256 digests, so strict downloads of registry bundles are rejected.
+When `strict_checksums` is enabled (or `VARTRIAGE_STRICT_CHECKSUMS=1`), `bundle download` and `bundle verify` require valid, non-empty SHA-256 digests. Strict mode is not applied when `--use-bundles` resolves paths for the pipeline. The bundled registry currently records no raw SHA-256 digests, so strict downloads of registry bundles are refused. The refusal happens before anything is downloaded: `bundle download --bundle NAME` exits 1 with an error, and `--all` skips each bundle without a digest and exits 1. Omit `--strict-checksums` to download without verification.
 
 ## Chromosome naming
 

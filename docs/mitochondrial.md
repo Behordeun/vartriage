@@ -145,13 +145,14 @@ Coordinates follow the revised Cambridge Reference Sequence (rCRS, NC_012920).
 
 ## Maternal inheritance check
 
-The module `vartriage/mito/maternal.py` implements a maternal inheritance check for trio data (proband + mother + father), but the pipeline does not call it yet, so `--proband`, `--mother` and `--father` do not produce a maternal inheritance result for chrM variants. The module classifies a variant as:
+When a trio is given (`--proband`, `--mother` and `--father`, the same options as nuclear trio analysis), the pipeline checks each chrM variant that the proband carries against the parents' genotypes and classifies it as:
 
 - **Maternal**: Present in mother, absent in father (expected for mtDNA)
 - **De novo**: Absent in both parents (rare but clinically significant)
 - **Paternal unexpected**: Detected in father (indicates NUMTs, contamination, or data error)
+- **Unknown**: a parental genotype is a no-call, so absence in the mother cannot be confirmed (a no-call is never read as absence, so it never produces a de novo call)
 
-It can be called directly from Python (`check_maternal_inheritance`, `annotate_maternal_inheritance`).
+The result is shown as `maternal_status` and `maternal_note` in each `mitochondrial_findings` record, and as a `maternal_status` column in the CSV mitochondrial section. Both are absent or empty when no trio is given, when the proband does not carry the allele, or when no parental genotype exists. Clinical reports (HTML, PDF, DOCX) do not show it. The functions are also available from Python (`check_maternal_inheritance`, `annotate_maternal_inheritance`).
 
 ## Output format
 
@@ -193,6 +194,7 @@ CSV output appends a mitochondrial findings section after the nuclear variants w
 - `mt_classification`, `heteroplasmy_level`, `heteroplasmy_category`
 - `mitomap_disease`, `mitomap_status`
 - `mt_gene`, `mt_gene_type`, `helix_af`
+- `maternal_status` (trio runs only)
 
 ### Clinical reports
 

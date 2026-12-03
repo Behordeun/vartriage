@@ -73,6 +73,9 @@ def _variant_to_dict(variant: ClassifiedVariant) -> dict[str, Any]:
     record["has_conflicting_evidence"] = variant.has_conflicting_evidence
     record["missing_data_sources"] = sorted(variant.missing_data_sources)
 
+    if annotated.secondary_finding:
+        record["secondary_finding"] = True
+
     # Gene-disease linkage context (when knowledge base is active)
     if annotated.gene_context is not None:
         ctx = annotated.gene_context
