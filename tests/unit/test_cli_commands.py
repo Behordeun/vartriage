@@ -195,12 +195,13 @@ class TestSv:
         types = [v["sv_type"] for v in json.loads(out_path.read_text())["variants"]]
         assert types == ["DEL"]
 
+    @pytest.mark.parametrize("value", ["", ",", " , "])
     def test_empty_sv_types_exits_2(
-        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, value: str
     ) -> None:
         code, _, err = run(
             capsys, "sv", "--sv-vcf", str(SV_VCF), "--output", str(tmp_path / "o"),
-            "--sv-types", ",",
+            "--sv-types", value,
         )  # fmt: skip
         assert code == 2 and "no SV types" in err
 

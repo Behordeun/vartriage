@@ -1163,7 +1163,7 @@ def _run_sv_cli(argv: list[str]) -> None:
     from vartriage.structural.pipeline import SVTriagePipeline
 
     sv_types: frozenset[SVType] | None = None
-    if args.sv_types:
+    if args.sv_types is not None:
         try:
             sv_types = frozenset(
                 SVType(t.strip().upper()) for t in args.sv_types.split(",") if t.strip()

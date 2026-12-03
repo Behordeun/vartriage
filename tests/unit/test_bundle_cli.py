@@ -6,6 +6,7 @@ few bytes to a temporary storage root, and transforms are replaced by fakes.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from vartriage.bundle.downloader import (
     DownloadResult,
 )
 from vartriage.bundle.registry import BundleEntry, BundleRegistry
-from vartriage.bundle.transformer import TransformResult
+from vartriage.bundle.transformer import TransformResult, get_transformer
 from vartriage.cli import main
 
 
@@ -175,6 +176,41 @@ class TestDownloadSingle:
         FakeTransformer.error = ValueError("bad rows")
         code, _, err = run(capsys, "download", "--bundle", "alpha")
         assert code == 0 and "Transform failed: bad rows" in err
+
+
+@pytest.fixture()
+def unknown_transform(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Registry whose only bundle names a transform type that does not exist."""
+    entry = dataclasses.replace(
+        _entry("sv", ["grch38"], {"grch38": "https://x.test/sv.vcf.gz"}),
+        transform_type="no_such_transform",
+    )
+    registry = BundleRegistry(
+        version="test", updated_at="2026-01-01", bundles={"sv": entry}
+    )
+    monkeypatch.setattr(
+        BundleRegistry, "load", classmethod(lambda cls, path=None: registry)
+    )
+    monkeypatch.setattr(bundle_cli, "get_transformer", get_transformer)
+
+
+@pytest.mark.usefixtures("unknown_transform")
+class TestUnknownTransformType:
+    def test_single_download_reports_and_keeps_raw_file(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        code, _, err = run(capsys, "download", "--bundle", "sv")
+        assert code == 0
+        assert "Unknown transform type: no_such_transform" in err
+        files = [p for p in (tmp_path / "bundles").rglob("*") if p.is_file()]
+        assert any(p.read_bytes() == b"raw data" for p in files)
+
+    def test_download_all_reports_instead_of_crashing(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code, _, err = run(capsys, "download", "--all")
+        assert code == 0
+        assert "Unknown transform type: no_such_transform" in err
 
 
 class TestDownloadAll:

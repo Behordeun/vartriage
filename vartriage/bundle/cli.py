@@ -285,7 +285,6 @@ def _run_transform(
         return raw_filename
 
     print(f"  Transforming ({entry.transform_type})...")
-    transformer = get_transformer(entry.transform_type, bundle_name)
     bundle_dir = storage.bundle_dir(build, bundle_name)
     output_name = f"{bundle_name}.tsv"
     if entry.transform_type == "none":
@@ -293,6 +292,7 @@ def _run_transform(
 
     transform_dest = bundle_dir / output_name
     try:
+        transformer = get_transformer(entry.transform_type, bundle_name)
         t_result = transformer.transform(raw_dest, transform_dest, build)
         print(f"  Transformed: {t_result.rows_written} records -> {output_name}")
         return output_name
@@ -460,7 +460,6 @@ def _transform_entry(
     if no_transform:
         return raw_dest.name
 
-    transformer = get_transformer(entry.transform_type, entry.name)
     bundle_dir = storage.bundle_dir(build, entry.name)
     output_name = f"{entry.name}.tsv"
     if entry.transform_type == "none":
@@ -468,6 +467,7 @@ def _transform_entry(
 
     transform_dest = bundle_dir / output_name
     try:
+        transformer = get_transformer(entry.transform_type, entry.name)
         t_result = transformer.transform(raw_dest, transform_dest, build)
         print(f"  {entry.name}: transformed {t_result.rows_written} records")
         return output_name
