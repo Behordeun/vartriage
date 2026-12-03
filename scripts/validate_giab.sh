@@ -37,6 +37,7 @@ OUTPUT_DIR="validation_results"
 REGION="chr22"
 REFERENCE_BUILD="GRCh38"
 REFERENCE_FASTA=""
+REFERENCE_FASTA_SET=0
 GIAB_VERSION="v4.2.1"
 SAMPLE="HG002"
 
@@ -74,11 +75,17 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --reference-fasta)
+            if [ $# -lt 2 ]; then
+                echo "ERROR: --reference-fasta needs a file path."
+                exit 1
+            fi
             REFERENCE_FASTA="$2"
+            REFERENCE_FASTA_SET=1
             shift 2
             ;;
         --reference-fasta=*)
             REFERENCE_FASTA="${1#*=}"
+            REFERENCE_FASTA_SET=1
             shift
             ;;
         --help|-h)
@@ -91,6 +98,15 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+# Fail before any download or setup work if the FASTA was asked for but is
+# empty or missing.
+if [ "$REFERENCE_FASTA_SET" = "1" ]; then
+    if [ -z "$REFERENCE_FASTA" ] || [ ! -f "$REFERENCE_FASTA" ]; then
+        echo "ERROR: --reference-fasta file not found: '${REFERENCE_FASTA}'"
+        exit 1
+    fi
+fi
 
 # --- URL configuration (derived from flags) ---
 
@@ -351,11 +367,7 @@ if [ ! -f "$GENCODE_REF" ]; then
 fi
 
 FASTA_OPTS=()
-if [ -n "$REFERENCE_FASTA" ]; then
-    if [ ! -f "$REFERENCE_FASTA" ]; then
-        echo "ERROR: reference FASTA not found: ${REFERENCE_FASTA}"
-        exit 1
-    fi
+if [ "$REFERENCE_FASTA_SET" = "1" ]; then
     FASTA_OPTS+=(--reference-fasta "$REFERENCE_FASTA")
 fi
 mkdir -p "${OUTPUT_DIR}/results"
