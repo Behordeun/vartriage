@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Fixed
 
+- **`vartriage bundle download --strict-checksums` fails before downloading**: the bundled registry records no SHA-256 digests, so strict mode always rejected the file, but only after downloading it (which can be gigabytes). A single download now exits 1 up front, and `--all` skips bundles without a digest, installs any that have one and exits 1. Without the flag, behaviour is unchanged.
 - **`gnomad-sv` bundle now works**: its registry entry named a transform (`sv_vcf_to_bed`) that did not exist, so the bundle could not be installed with the default settings. The transform is implemented: it converts the gnomAD-SV sites VCF to the `chrom, start, end, sv_type, af` BED that `--gnomad-sv` reads, dropping breakends, inter-chromosomal records and records without `AF`. `bundle download --all` no longer skips it.
 
 ## [1.4.1] - 2026-12-03
