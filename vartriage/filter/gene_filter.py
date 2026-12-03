@@ -9,7 +9,7 @@ frozenset.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from vartriage._internal.path_safety import resolve_path
@@ -54,7 +54,11 @@ class GeneFilter:
         """Genes from the list that received zero matching variants."""
         return frozenset(self._genes - self._matched_genes)
 
-    def apply(self, variants: Iterator[AnnotatedVariant]) -> Iterator[AnnotatedVariant]:
+    def apply(
+        self,
+        variants: Iterator[AnnotatedVariant],
+        bypass: Callable[[AnnotatedVariant], bool] | None = None,
+    ) -> Iterator[AnnotatedVariant]:
         """Yield variants whose gene_name is in the loaded gene set.
 
         After the iterator is fully consumed, logs a WARNING for any
@@ -64,6 +68,9 @@ class GeneFilter:
         ----------
         variants : Iterator[AnnotatedVariant]
             Input annotated variant stream.
+        bypass : Callable, optional
+            Predicate; variants it accepts are yielded even when their gene is
+            not in the list (used for secondary findings).
 
         Yields
         ------
@@ -76,6 +83,8 @@ class GeneFilter:
             gene = self._extract_gene(variant)
             if gene is not None and gene in self._genes:
                 self._matched_genes.add(gene)
+                yield variant
+            elif bypass is not None and bypass(variant):
                 yield variant
 
         self._log_unmatched()

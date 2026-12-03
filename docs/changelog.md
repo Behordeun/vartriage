@@ -6,7 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.1, below._
+### Fixed
+
+- **`--secondary-findings` now does something**: it was accepted but never read. Variants in ACMG SF v3.2 genes are now kept when `--gene-list` would exclude them and are marked `secondary_finding: true` in JSON output. The mark is not shown in CSV, VCF or clinical reports, which still have no secondary findings section. `AnnotatedVariant` gains a `secondary_finding` field and `PipelineConfig` gains `secondary_findings` (both default off).
 
 ## [1.4.1] - 2026-12-03
 

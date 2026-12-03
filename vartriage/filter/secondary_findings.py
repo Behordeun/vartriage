@@ -62,6 +62,10 @@ class SecondaryFindingsFilter:
             return False
         return normalized in self._genes
 
+    def is_secondary_finding_variant(self, variant: AnnotatedVariant) -> bool:
+        """Check whether an annotated variant lies in an ACMG SF gene."""
+        return self.is_secondary_finding(variant.gene_name)
+
     def split_stream(
         self, variants: list[AnnotatedVariant]
     ) -> tuple[list[AnnotatedVariant], list[AnnotatedVariant]]:

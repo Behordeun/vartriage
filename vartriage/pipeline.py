@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -368,10 +369,7 @@ class Pipeline:
                 sample_names=parser.sample_names,
             )
 
-            if self._config.gene_filter is not None:
-                from vartriage.filter.gene_filter import GeneFilter
-
-                annotated = GeneFilter(self._config.gene_filter).apply(annotated)
+            annotated = self._apply_gene_stages(annotated)
 
             if self._gene_knowledge_annotator is not None:
                 annotated = self._gene_knowledge_annotator.annotate(annotated)
@@ -474,8 +472,8 @@ class Pipeline:
             - InheritanceFilter is not applied (trio analysis is a
               single-proband concern, not meaningful per-sample in a
               cohort where each VCF represents one individual).
-            - SecondaryFindingsFilter is not applied (cohort mode
-              aggregates by variant, not by clinical reporting context).
+            - SecondaryFindingsFilter runs only when ``secondary_findings``
+              is set on the config; the cohort CLI does not set it.
 
         These stages are intentionally excluded because cohort analysis
         operates on pre-separated per-sample VCFs. If your workflow
@@ -526,11 +524,7 @@ class Pipeline:
                 else:
                     annotated = self._passthrough_annotation(filtered)
 
-                if self._config.gene_filter is not None:
-                    from vartriage.filter.gene_filter import GeneFilter
-
-                    gene_filter = GeneFilter(self._config.gene_filter)
-                    annotated = gene_filter.apply(annotated)
+                annotated = self._apply_gene_stages(annotated)
 
                 # Gene-disease linkage in run_to_classification path
                 if self._gene_knowledge_annotator is not None:
@@ -545,6 +539,36 @@ class Pipeline:
                 yield from acmg_classifier.classify(scored)
         finally:
             prioritization_engine.close()
+
+    def _apply_gene_stages(
+        self, annotated: Iterator[AnnotatedVariant]
+    ) -> Iterator[AnnotatedVariant]:
+        """Apply the gene list filter and secondary findings flagging.
+
+        With ``secondary_findings`` on, variants in ACMG SF genes are flagged
+        and kept even when they fall outside the gene list.
+        """
+        sf_filter = None
+        if self._config.secondary_findings:
+            from vartriage.filter.secondary_findings import SecondaryFindingsFilter
+
+            sf_filter = SecondaryFindingsFilter()
+
+        if self._config.gene_filter is not None:
+            from vartriage.filter.gene_filter import GeneFilter
+
+            annotated = GeneFilter(self._config.gene_filter).apply(
+                annotated,
+                bypass=sf_filter.is_secondary_finding_variant if sf_filter else None,
+            )
+        if sf_filter is None:
+            return annotated
+        return (
+            replace(v, secondary_finding=True)
+            if sf_filter.is_secondary_finding_variant(v)
+            else v
+            for v in annotated
+        )
 
     def _build_nmd_lookup(self) -> object | None:
         """Build the NMD-escape transcript lookup from the GTF annotation.
