@@ -89,3 +89,11 @@ def test_output_loads_in_the_sv_annotator(vcf: Path, tmp_path: Path) -> None:
         (10000, 295666, "DUP", 0.001997),
         (22000, 30000, "DEL", 9e-06),
     ]
+
+
+def test_crlf_line_endings_are_handled(tmp_path: Path) -> None:
+    src = tmp_path / "crlf.vcf"
+    src.write_bytes((HEADER + RECORDS[0]).replace("\n", "\r\n").encode())
+    dest = tmp_path / "out.bed"
+    assert SvVcfToBedTransformer().transform(src, dest, "grch38").rows_written == 1
+    assert _body(dest) == [["chr1", "10000", "295666", "DUP", "0.001997"]]

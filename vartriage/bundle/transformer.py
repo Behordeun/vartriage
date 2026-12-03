@@ -560,7 +560,7 @@ class SvVcfToBedTransformer:
     def _row(self, line: str) -> str | None:
         if line.startswith("#") or not line.strip():
             return None
-        fields = line.rstrip("\n").split("\t")
+        fields = line.rstrip("\r\n").split("\t")
         if len(fields) < 8:
             return None
         info = dict(kv.split("=", 1) for kv in fields[7].split(";") if "=" in kv)
