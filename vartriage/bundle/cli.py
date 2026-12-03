@@ -148,6 +148,15 @@ def _sanitize_filename(raw_name: str) -> str:
     return name
 
 
+def _transform_error(entry: BundleEntry) -> str | None:
+    """Return why a bundle's transform cannot run, or None when it can."""
+    try:
+        get_transformer(entry.transform_type, entry.name)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
 def _cmd_download(
     args: argparse.Namespace,
     config: BundleConfig,
@@ -190,6 +199,16 @@ def _cmd_download(
             file=sys.stderr,
         )
         return 1
+
+    if not getattr(args, "no_transform", False):
+        problem = _transform_error(entry)
+        if problem:
+            print(
+                f"Error: Bundle '{bundle_name}' cannot be installed: {problem}. "
+                "Nothing was downloaded; use --no-transform to fetch the raw file.",
+                file=sys.stderr,
+            )
+            return 1
 
     # Set up storage
     try:
@@ -314,6 +333,24 @@ def _cmd_download_all(
         print(f"No bundles available for {build}.", file=sys.stderr)
         return 1
 
+    skipped = 0
+    if not getattr(args, "no_transform", False):
+        usable = []
+        for entry in available:
+            problem = _transform_error(entry)
+            if problem:
+                skipped += 1
+                print(
+                    f"Skipping '{entry.name}': {problem}. "
+                    "Use --no-transform to fetch the raw file.",
+                    file=sys.stderr,
+                )
+            else:
+                usable.append(entry)
+        available = usable
+        if not available:
+            return 1
+
     try:
         storage_path = _resolve_storage_path(
             getattr(args, "dest", None), config.storage_path
@@ -333,7 +370,7 @@ def _cmd_download_all(
 
     if not requests:
         print(f"All bundles already installed for {build}.")
-        return 0
+        return 1 if skipped else 0
 
     print(
         f"Downloading {len(requests)} bundle(s) for {build} "
@@ -363,7 +400,7 @@ def _cmd_download_all(
             print(f"  {label}: {err}", file=sys.stderr)
         return 1
 
-    return 0
+    return 1 if skipped else 0
 
 
 def _build_download_requests(
