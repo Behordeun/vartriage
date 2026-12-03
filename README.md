@@ -82,8 +82,8 @@ Optional extras:
 
 ```bash
 pip install vartriage[accelerated]   # polars + pyranges backends
-pip install vartriage[pdf]           # reportlab PDF reports
-pip install vartriage[clinical]      # weasyprint + python-docx for clinical HTML/PDF/DOCX reports
+pip install vartriage[pdf]           # reportlab PDF reports (Python 3.11+ only)
+pip install vartriage[clinical]      # weasyprint (Python 3.11+ only) + python-docx for clinical HTML/PDF/DOCX reports
 pip install vartriage[api]           # httpx for API annotation mode
 pip install vartriage[all]           # everything
 ```
@@ -109,6 +109,8 @@ vartriage bundle download --bundle gnomad-exomes-chr22
 # Run with auto-resolved reference paths
 vartriage --vcf sample.vcf.gz --output results.json --use-bundles
 ```
+
+The gnomAD bundle covers chromosome 22 only, and there is no CADD bundle (use `--cadd-scores` or `--cadd-remote`).
 
 ### API mode
 
@@ -172,7 +174,7 @@ vartriage cohort --manifest samples.tsv --output cohort_results/ \
 
 | Flag               | Default | Description                                                |
 | ------------------ | ------- | ---------------------------------------------------------- |
-| `--min-recurrence` | 2       | Exclude variants appearing in fewer than this many samples |
+| `--min-recurrence` | 2       | Exclude variants seen in more than one sample but fewer than this many. Singletons are kept unless `--no-singletons` is set; values above 2 require `--no-singletons` (exit 2 otherwise) |
 | `--max-af`         | 0.05    | Exclude variants above this population frequency           |
 | `--no-singletons`  | false   | Drop variants seen in only one sample                      |
 | `--parallel`       | false   | Process samples concurrently                               |
@@ -370,7 +372,6 @@ config = PipelineConfig(
         clinvar_path=Path("clinvar_20240101.tsv"),
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.01,
         cadd_scores_path=Path("cadd_scores.tsv"),
         revel_scores_path=Path("revel_scores.tsv"),
     ),
@@ -494,11 +495,11 @@ Stages in brackets are optional and activate based on config.
 
 **Quality filtering** - Drops variants where FILTER isn't PASS/`.`, QUAL is below threshold (default 20), or QUAL is missing entirely.
 
-**Annotation** - Adds functional consequence (from GTF gene models), population frequency (gnomAD), and ClinVar significance. Multiple-transcript conflicts resolve to the most damaging consequence. Consequence severity: Frameshift > Nonsense > Splice_Site > Missense > In_Frame_Insertion > In_Frame_Deletion > Synonymous > Intergenic.
+**Annotation** - Adds functional consequence (from GTF gene models), population frequency (gnomAD), and ClinVar significance. Multiple-transcript conflicts resolve to the most damaging consequence. Consequence severity: Frameshift > Nonsense > Splice_Site > Missense > In_Frame_Insertion > In_Frame_Deletion > Stop_Loss > Synonymous > Intergenic.
 
 **Gene filtering** (`--gene-list`) - After annotation, restricts to variants in genes from a user-supplied text file. Case-insensitive matching. Logs a warning for any panel genes with zero hits (catches typos).
 
-**Prioritization** - Two phases. First: frequency gate drops variants with AF above the threshold (default 0.01); unknown-frequency variants always pass. Second: composite scoring from normalized CADD Phred, REVEL, and SpliceAI:
+**Prioritization** - Composite scoring from normalized CADD Phred, REVEL, and SpliceAI. No frequency gate is applied at this stage: common variants are handled in ACMG classification through the BA1/BS1 benign tags. `PrioritizationConfig.max_allele_frequency` is deprecated and has no effect.
 
 ```text
 composite = (REVEL × 0.5) + (CADD_normalized × 0.3) + (SpliceAI × 0.2)
@@ -516,7 +517,7 @@ When only two scores are available, weights redistribute proportionally. Single 
 | PVS1_Strong   | Strong      | PVS1 downgraded: gene not on the curated LoF-mechanism set, or the null variant escapes NMD (last exon, within 50 nt of the final junction, or single-exon gene) |
 | PS1           | Strong      | Same amino acid change as ClinVar Pathogenic via different nucleotide (requires protein index + reference FASTA) |
 | PM1           | Moderate    | Missense in a critical functional domain (missense constraint region, gnomAD mis_z > 3.09)                       |
-| PM2           | Moderate    | All population AFs < 0.0001, or absent from gnomAD (population-aware)                                            |
+| PM2           | Supporting  | All population AFs < 0.0001, or absent from gnomAD (population-aware)                                            |
 | PM4           | Moderate    | In-frame insertion/deletion or stop-loss variant in a non-repetitive region                                      |
 | PM5           | Moderate    | Novel missense at amino acid position with known pathogenic missense in ClinVar (requires protein index)         |
 | PP3           | Supporting  | REVEL > 0.644 or SpliceAI > 0.5 on splice-adjacent                                                               |
@@ -549,7 +550,7 @@ BS2 (strong benign, observed in healthy controls) fires for a variant observed h
 | Field                | Type | Default  | Notes                                                          |
 | -------------------- | ---- | -------- | -------------------------------------------------------------- |
 | gene_annotation_path | Path | required | GTF/GFF                                                        |
-| gnomad_path          | Path | required | TSV or tabix VCF (.vcf.bgz/.vcf.gz)                            |
+| gnomad_path          | Path | None     | TSV or tabix VCF (.vcf.bgz/.vcf.gz); optional, omit when using remote gnomAD |
 | clinvar_path         | Path | None     | TSV                                                            |
 | reference_fasta_path | Path | None     | Indexed FASTA (.fa + .fai) for codon-level consequence calling |
 | batch_size           | int  | 10,000   | 1,000-100,000                                                  |
@@ -558,7 +559,8 @@ BS2 (strong benign, observed in healthy controls) fires for a variant observed h
 
 | Field                | Type  | Default | Notes          |
 | -------------------- | ----- | ------- | -------------- |
-| max_allele_frequency | float | 0.01    | 0.0-1.0        |
+| max_allele_frequency | float | 0.01    | Deprecated, no effect (0.0-1.0 accepted) |
+| spliceai_db_path     | Path  | None    | SpliceAI SQLite database; mutually exclusive with spliceai_scores_path |
 | cadd_scores_path     | Path  | None    | CADD Phred TSV |
 | revel_scores_path    | Path  | None    | REVEL TSV      |
 | spliceai_scores_path | Path  | None    | SpliceAI TSV   |
@@ -622,7 +624,8 @@ Constructed automatically when `--output-format` is a `clinical-*` value. Requir
 | data_dir         | Path \| None    | None     | Custom TSV directory (defaults to bundled package data) |
 | hpo_terms        | frozenset[str]  | empty    | Patient HPO terms (HP:NNNNNNN format)                   |
 | inheritance_mode | str \| None     | None     | Filter: AD, AR, XL, XLD, XLR, MT                        |
-| flag_actionable  | bool            | False    | Filter to ClinGen actionable genes only                 |
+| flag_actionable  | bool            | False    | Add `is_actionable` to output without filtering         |
+| filter_actionable | bool           | False    | Keep only variants in ClinGen actionable genes          |
 
 Any non-default field activates the gene-disease linkage pipeline stage.
 
@@ -735,7 +738,7 @@ pytest tests/ -m "not slow"       # skip benchmarks
 
 ## CI
 
-GitHub Actions runs on Python 3.10, 3.11, and 3.12. PyPI publishing uses trusted publisher (no token in secrets).
+GitHub Actions runs on Python 3.10, 3.11, and 3.12. Python 3.13 is not tested. PyPI publishing uses trusted publisher (no token in secrets).
 
 ## Project layout
 
@@ -754,6 +757,9 @@ vartriage/
     mito/                 # Mitochondrial: genetic code, heteroplasmy, MITOMAP, classifier
     reporting/            # JSON, CSV, PDF, VCF (streaming writers)
         clinical/         # Clinical report generation (HTML/PDF/DOCX + audit trail)
+    qc/                   # VCF quality control pre-flight (Ti/Tv, het/hom, variant counts)
+    remote/               # Remote tabix scoring (CADD, gnomAD) with SQLite cache
+    validation/           # Benchmark and regression-check scripts
     cohort/               # Multi-sample cohort analysis
     models/               # Dataclasses, enums, configs, warnings
     bundle/               # Score bundle downloader and transformer

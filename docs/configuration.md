@@ -27,7 +27,7 @@ Paths to reference data and batch size for the annotation engine.
 | Field | Type | Default | Valid range / notes |
 | ------- | ------ | --------- | --------- | ------------------- |
 | `gene_annotation_path` | `Path` | required | GTF or GFF file |
-| `gnomad_path` | `Path` | required | gnomAD TSV or tabix VCF (.vcf.bgz/.vcf.gz) |
+| `gnomad_path` | `Optional[Path]` | `None` | gnomAD TSV or tabix VCF (.vcf.bgz/.vcf.gz). Optional; omit it when frequencies come from remote tabix |
 | `clinvar_path` | `Optional[Path]` | `None` | ClinVar TSV, or None to skip |
 | `reference_fasta_path` | `Optional[Path]` | `None` | Indexed FASTA (.fa + .fai) for codon-level consequence calling |
 | `batch_size` | `int` | `10_000` | 1,000 to 100,000 |
@@ -47,31 +47,30 @@ config = AnnotationConfig(
 
 ## PrioritizationConfig
 
-Controls frequency filtering and pathogenicity scoring.
+Controls pathogenicity scoring. `max_allele_frequency` is deprecated: it is validated but no frequency gate is applied, and common variants are handled by the BA1/BS1 evidence tags in ACMG classification.
 
 | Field | Type | Default | Valid range |
 | ------- | ------ | --------- | ------------- |
-| `max_allele_frequency` | `float` | `0.01` | 0.0 to 1.0 |
+| `max_allele_frequency` | `float` | `0.01` | 0.0 to 1.0; deprecated, no effect |
 | `cadd_scores_path` | `Optional[Path]` | `None` | CADD Phred TSV |
 | `revel_scores_path` | `Optional[Path]` | `None` | REVEL scores TSV |
-| `spliceai_scores_path` | `Optional[Path]` | `None` | SpliceAI scores TSV |
+| `spliceai_scores_path` | `Optional[Path]` | `None` | SpliceAI scores TSV; mutually exclusive with `spliceai_db_path` |
+| `spliceai_db_path` | `Optional[Path]` | `None` | SpliceAI SQLite database (OpenCRAVAT format); mutually exclusive with `spliceai_scores_path` |
 | `batch_size` | `int` | `10_000` | 1,000 to 100,000 |
 
 ```python
+from pathlib import Path
 from vartriage import PrioritizationConfig
 
-# Rare disease: very stringent frequency cutoff
+# All three score sources
 config = PrioritizationConfig(
-    max_allele_frequency=0.0001,
     cadd_scores_path=Path("cadd_v1.7.tsv"),
     revel_scores_path=Path("revel_v1.3.tsv"),
     spliceai_scores_path=Path("spliceai_scores.tsv"),
 )
 
-# Research: relaxed frequency, no score files
-config = PrioritizationConfig(
-    max_allele_frequency=0.05,
-)
+# No score files: ranking falls back to whatever scores are available
+config = PrioritizationConfig()
 ```
 
 ## ReportConfig
@@ -154,8 +153,8 @@ Raises `ValueError` at construction if `patient_id` or `panel_name` is empty or 
 The clinical report produces:
 
 - Self-contained HTML (no external resources, no JavaScript)
-- PDF via WeasyPrint (install with `pip install weasyprint`)
-- DOCX via python-docx (install with `pip install python-docx`)
+- PDF via WeasyPrint (Python 3.11+; install with `pip install vartriage[clinical]`)
+- DOCX via python-docx (install with `pip install vartriage[clinical]`)
 
 A JSON audit trail sidecar (`.audit.json`) is written alongside every clinical report. It contains the run manifest (config, reference checksums, timestamps) and a per-variant decision log.
 
@@ -210,6 +209,7 @@ Top-level configuration aggregating all sub-configs.
 | `clinical_report` | `Optional[ClinicalReportConfig]` | `None` | Required for clinical formats |
 | `use_bundles` | `bool` | `False` | Auto-resolve reference paths from bundles |
 | `genome_build` | `str` | `"grch38"` | Build for bundle resolution |
+| `use_disease_thresholds` | `bool` | `False` | Select BA1/BS1/PM2 frequency gates per variant from disease context instead of the fixed defaults |
 | `api` | `Optional[object]` | `None` | APIConfig for API/hybrid mode |
 | `knowledge` | `Optional[KnowledgeBaseConfig]` | `None` | Gene-disease linkage knowledge base config |
 | `mito` | `Optional[MitoConfig]` | `None` | Mitochondrial analysis config (auto-enabled when chrM detected) |
@@ -285,7 +285,7 @@ config = CohortConfig(
 )
 ```
 
-Raises `ValueError` if fewer than 2 samples, min_recurrence < 1, max_af_threshold outside [0.0, 1.0], or max_workers < 1.
+Raises `ValueError` if fewer than 2 samples, min_recurrence < 1, max_af_threshold outside [0.0, 1.0], or max_workers < 1. It also raises when `include_singletons=True` is combined with `min_recurrence > 2`, because that would keep singletons while dropping variants seen in two samples. Set `include_singletons=False` (`--no-singletons` on the CLI, which otherwise exits 2) or use `min_recurrence` of 1 or 2. With the defaults (`min_recurrence=2`, `include_singletons=True`), singletons are kept.
 
 ## KnowledgeBaseConfig
 
@@ -296,7 +296,8 @@ Gene-disease linkage knowledge base configuration. Enables OMIM disease associat
 | `data_dir` | `Path \| None` | `None` | Directory with knowledge TSV files. None uses bundled data. |
 | `hpo_terms` | `frozenset[str]` | `frozenset()` | Patient HPO terms for phenotype boosting (HP:NNNNNNN format) |
 | `inheritance_mode` | `str \| None` | `None` | Filter to genes matching mode: AD, AR, XL, XLD, XLR, MT |
-| `flag_actionable` | `bool` | `False` | Filter to ClinGen medically actionable genes |
+| `flag_actionable` | `bool` | `False` | Add `is_actionable` to each variant without filtering |
+| `filter_actionable` | `bool` | `False` | Keep only variants in ClinGen medically actionable genes |
 
 ```python
 from vartriage.knowledge.config import KnowledgeBaseConfig
@@ -351,6 +352,7 @@ Remote tabix scoring configuration. Queries CADD and gnomAD scores from public H
 | ------- | ------ | --------- | ------- |
 | `cadd_remote_url` | `str \| None` | `None` | URL or named preset (e.g., `cadd-v1.7-grch38`) |
 | `gnomad_remote_url` | `str \| None` | `None` | URL or named preset. Supports `{chrom}` placeholder. |
+| `gnomad_genomes_remote_url` | `str \| None` | `None` | URL or named preset for the gnomAD genomes source |
 | `cache_ttl_days` | `int` | `30` | Days until cache expiry. -1 = pinned |
 | `cache_path` | `Path` | `~/.vartriage/remote_cache.db` | SQLite score cache location |
 | `connect_timeout` | `float` | `10.0` | TCP connect timeout (seconds) |
@@ -421,7 +423,7 @@ classifier = ACMGClassifier(protein_index=protein_index)
 
 The TSV columns: `gene`, `position`, `ref_aa`, `alt_aa`, `chrom`, `pos`, `ref`, `alt`, `significance`. Generated using `scripts/prepare_clinvar_protein_index.py` from the ClinVar VCF.
 
-Without a protein index, PS1 and PM5 are omitted (recorded as missing data sources). Behavior is identical to v0.13.0.
+Without a protein index, PS1 and PM5 are omitted (recorded as missing data sources).
 
 ## GnomADClient (gnomAD API)
 
@@ -441,7 +443,7 @@ from vartriage.api._cache import ResponseCache
 from vartriage.api._circuit_breaker import CircuitBreaker
 
 client = GnomADClient(
-    rate_limiter=RateLimiter(requests_per_second=5, daily_limit=10000),
+    rate_limiter=RateLimiter(tokens_per_second=5, daily_limit=10000),
     cache=ResponseCache(db_path=Path("~/.vartriage/api_cache.db")),
     circuit_breaker=CircuitBreaker(),
     dataset="gnomad_r4",
@@ -473,7 +475,6 @@ config = PipelineConfig(
         clinvar_path=Path("clinvar.tsv"),
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.0001,
         cadd_scores_path=Path("cadd.tsv"),
         revel_scores_path=Path("revel.tsv"),
     ),
@@ -493,9 +494,6 @@ config = PipelineConfig(
     annotation=AnnotationConfig(
         gene_annotation_path=Path("gencode.v44.gtf"),
         gnomad_path=Path("gnomad.v4.sites.tsv"),
-    ),
-    prioritization=PrioritizationConfig(
-        max_allele_frequency=0.05,
     ),
     report=ReportConfig(output_format="csv"),
 )
@@ -537,7 +535,6 @@ config = PipelineConfig(
         clinvar_path=Path("clinvar.tsv"),
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.0001,
         cadd_scores_path=Path("cadd.tsv"),
         revel_scores_path=Path("revel.tsv"),
         spliceai_scores_path=Path("spliceai.tsv"),
@@ -611,10 +608,10 @@ max_retries = 3
 preferred_frequency_source = "gnomad_exome"  # or "gnomad_genome"
 
 [api.rate_limits]
-vep_requests_per_second = 15
-clinvar_requests_per_second = 10      # 3 without API key
-cadd_requests_per_second = 2
-spliceai_requests_per_minute = 5
+vep_rate_limit = 15                   # requests per second
+clinvar_rate_limit = 10               # requests per second (3 without an API key)
+cadd_rate_limit = 2                   # requests per second
+spliceai_rate_limit = 0.08            # requests per second (about 5 per minute)
 
 [api.timeouts]
 connect_seconds = 10
