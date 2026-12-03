@@ -135,6 +135,9 @@ vartriage/
 │   ├── validator.py         # QCValidator, QCReport, QCStatus
 │   ├── report.py            # stderr table, JSON, clinical section
 │   └── config.py            # QCConfig frozen dataclass
+├── validation/              # Benchmark and regression tooling
+│   ├── benchmark.py         # Classifier vs expert truth: sensitivity, PPV, Cohen's kappa, Wilson CIs
+│   └── missense_regression.py  # Missense-subset summary and baseline comparison for GIAB runs
 ├── models/
 │   ├── config.py            # All config dataclasses
 │   ├── variant.py           # Variant, AnnotatedVariant, ScoredVariant, ClassifiedVariant, enums
