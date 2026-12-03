@@ -6,7 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.1, below._
+### Fixed
+
+- **`gnomad-sv` bundle now works**: its registry entry named a transform (`sv_vcf_to_bed`) that did not exist, so the bundle could not be installed with the default settings. The transform is implemented: it converts the gnomAD-SV sites VCF to the `chrom, start, end, sv_type, af` BED that `--gnomad-sv` reads, dropping breakends, inter-chromosomal records and records without `AF`. `bundle download --all` no longer skips it.
 
 ## [1.4.1] - 2026-12-03
 
