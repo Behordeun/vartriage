@@ -8,9 +8,20 @@ which would manufacture a de novo call.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from vartriage.mito.classifier import MitoClassification, MitoClassifiedVariant
+from vartriage.mito.gene_map import MtGeneContext
 from vartriage.mito.genetic_code import is_mitochondrial
 from vartriage.mito.maternal import check_maternal_inheritance
+from vartriage.mito.report import (
+    MITO_CSV_FIELDS,
+    mito_variant_to_dict,
+    mito_variant_to_row,
+)
+from vartriage.models.config import InheritanceConfig, PipelineConfig
 from vartriage.models.variant import Variant
+from vartriage.pipeline import Pipeline
 
 
 class TestIsMitochondrial:
@@ -81,3 +92,67 @@ class TestMaternalNoCall:
         )
         assert result is not None
         assert result.status == "de_novo"
+
+
+class _StubMitoPipeline:
+    """Stands in for MitochondrialPipeline: returns one classified variant."""
+
+    def __init__(self, variant: Variant) -> None:
+        self._variant = variant
+
+    def run(self, _variants: object) -> list[MitoClassifiedVariant]:
+        return [
+            MitoClassifiedVariant(
+                variant=self._variant,
+                classification=MitoClassification.VUS,
+                heteroplasmy=None,
+                gene_context=MtGeneContext(
+                    gene_name="MT-TL1", gene_type="tRNA", is_in_coding_or_trna=True
+                ),
+                mitomap_entry=None,
+                helix_af=None,
+                classification_reason="test",
+            )
+        ]
+
+
+def _pipeline(trio: InheritanceConfig | None, variant: Variant) -> Pipeline:
+    config = PipelineConfig(
+        vcf_path=Path("in.vcf"), output_path=Path("out.json"), inheritance=trio
+    )
+    pipeline = object.__new__(Pipeline)
+    pipeline._config = config  # type: ignore[attr-defined]
+    pipeline._mito_pipeline_instance = _StubMitoPipeline(variant)  # type: ignore[attr-defined]
+    return pipeline
+
+
+class TestPipelineWiresMaternalCheck:
+    TRIO = InheritanceConfig(proband="proband", mother="mother", father="father")
+
+    def test_trio_adds_maternal_result_to_each_mito_variant(self) -> None:
+        v = _variant()
+        v.info["_pysam_samples"]["mother"] = _sample((1, 1))
+        results = _pipeline(self.TRIO, v)._run_mito_pipeline([v])
+        assert results is not None
+        assert results[0].maternal_inheritance is not None
+        assert results[0].maternal_inheritance.status == "maternal"
+
+    def test_no_trio_leaves_maternal_result_empty(self) -> None:
+        v = _variant()
+        results = _pipeline(None, v)._run_mito_pipeline([v])
+        assert results is not None
+        assert results[0].maternal_inheritance is None
+
+    def test_report_fields_only_when_a_result_exists(self) -> None:
+        v = _variant()
+        v.info["_pysam_samples"]["mother"] = _sample((0, 0))
+        with_trio = _pipeline(self.TRIO, v)._run_mito_pipeline([v])
+        without = _pipeline(None, v)._run_mito_pipeline([v])
+        assert with_trio and without
+        record = mito_variant_to_dict(with_trio[0])
+        assert record["maternal_status"] == "de_novo"
+        assert "de novo" in record["maternal_note"]
+        assert "maternal_status" not in mito_variant_to_dict(without[0])
+        row = mito_variant_to_row(with_trio[0])
+        assert row[MITO_CSV_FIELDS.index("maternal_status")] == "de_novo"
+        assert mito_variant_to_row(without[0])[-1] == ""

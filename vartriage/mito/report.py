@@ -27,6 +27,8 @@ def mito_variant_to_dict(classified: MitoClassifiedVariant) -> dict[str, Any]:
     - mt_gene_type (protein_coding/tRNA/rRNA/control_region/intergenic)
     - helix_af (HelixMTdb allele frequency or null)
     - classification_reason (human-readable explanation)
+    - maternal_status, maternal_note (only when a trio was given and the
+      check could run)
     """
     variant = classified.variant
     record: dict[str, Any] = {
@@ -55,6 +57,10 @@ def mito_variant_to_dict(classified: MitoClassifiedVariant) -> dict[str, Any]:
         record["mitomap_disease"] = classified.mitomap_entry.disease
         record["mitomap_status"] = classified.mitomap_entry.status
 
+    if classified.maternal_inheritance is not None:
+        record["maternal_status"] = classified.maternal_inheritance.status
+        record["maternal_note"] = classified.maternal_inheritance.note
+
     return record
 
 
@@ -73,6 +79,7 @@ MITO_CSV_FIELDS: list[str] = [
     "mitomap_status",
     "helix_af",
     "classification_reason",
+    "maternal_status",
 ]
 
 
