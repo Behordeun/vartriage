@@ -6,7 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.1, below._
+### Fixed
+
+- **Silently ignored bundle settings now warn**: `auto_verify = false` and a non-empty `[bundle.proxy]` value in `~/.vartriage/config.toml` are parsed but never used, so a configured proxy looked active when it was not. Loading such a file now logs a warning that names the setting and points to the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, which downloads do honour. Default values (`auto_verify = true`, empty proxies) stay quiet.
 
 ## [1.4.1] - 2026-12-03
 

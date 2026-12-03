@@ -145,6 +145,23 @@ class BundleConfig:
         if "https_proxy" in proxy_section:
             self.https_proxy = str(proxy_section["https_proxy"])
 
+        ignored = [
+            key
+            for key, active in (
+                ("auto_verify = false", not self.auto_verify),
+                ("bundle.proxy.http_proxy", bool(self.http_proxy)),
+                ("bundle.proxy.https_proxy", bool(self.https_proxy)),
+            )
+            if active
+        ]
+        if ignored:
+            log.warning(
+                "Ignoring %s in %s: nothing reads these settings. Downloads use "
+                "the HTTP_PROXY and HTTPS_PROXY environment variables.",
+                ", ".join(ignored),
+                path,
+            )
+
     def _apply_env_overrides(self) -> None:
         """Apply environment variable overrides."""
         env_storage = os.environ.get("VARTRIAGE_BUNDLE_STORAGE")
