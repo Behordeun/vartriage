@@ -28,9 +28,9 @@ print(f"{len(results)} variants passed QC")
 
 No annotation means no frequency lookups, no ClinVar hits. Just parsing and quality filtering. Gives you variant counts and confirms the file is well-formed.
 
-## Exome panel with strict AF filtering
+## Exome panel with scores and codon-level consequences
 
-For rare disease analysis, tighten the allele frequency cutoff to exclude anything seen in more than 1 in 1000 people:
+For rare disease analysis, supply gnomAD frequencies, ClinVar, CADD and REVEL scores, and a reference FASTA. There is no allele-frequency cutoff to configure: variants common in gnomAD receive the BA1/BS1 benign evidence tags during ACMG classification instead of being dropped (`PrioritizationConfig.max_allele_frequency` is deprecated and has no effect):
 
 ```python
 from pathlib import Path
@@ -56,7 +56,6 @@ config = PipelineConfig(
         ),  # enables codon-level consequence calling
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.001,  # 0.1%, strict rare disease threshold
         cadd_scores_path=Path("refs/cadd_v1.7.tsv"),
         revel_scores_path=Path("refs/revel_v1.3.tsv"),
     ),
@@ -67,7 +66,7 @@ pipeline = Pipeline(config)
 pipeline.run()
 ```
 
-Anything with gnomAD AF > 0.001 gets deprioritized. Combined with CADD and REVEL scores, this surfaces genuinely rare, computationally predicted-damaging variants.
+Variants with gnomAD AF above 1% get BS1 and above 5% get BA1, which pushes them toward Likely Benign or Benign. Rare variants with high CADD or REVEL scores rank highest.
 
 ## CLI batch processing
 
@@ -199,7 +198,7 @@ with VCFParser(Path("input.vcf.gz")) as parser:
 # Now you have AnnotatedVariant objects with consequence, AF, ClinVar
 for v in annotated[:5]:
     print(
-        f"{v.variant.chromosome}:{v.variant.position} "
+        f"{v.variant.chrom}:{v.variant.pos} "
         f"{v.consequence.value} AF={v.allele_frequency}"
     )
 ```
@@ -333,7 +332,7 @@ Output: `clinical_report.html` (open in any browser, no network needed) and `cli
 ### PDF report
 
 ```bash
-pip install weasyprint  # one-time install
+pip install vartriage[clinical]  # one-time install; weasyprint requires Python 3.11+
 
 vartriage \
   --vcf patient_exome.vcf.gz \
@@ -379,7 +378,6 @@ config = PipelineConfig(
         ),  # enables codon-level consequence calling
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.0001,
         cadd_scores_path=Path("refs/cadd_v1.7.tsv"),
         revel_scores_path=Path("refs/revel_v1.3.tsv"),
         spliceai_scores_path=Path("refs/spliceai_scores.tsv"),
@@ -577,7 +575,7 @@ vartriage \
   --use-bundles
 ```
 
-No `--gnomad`, `--clinvar`, `--gene-annotation`, or `--revel-scores` flags needed. The pipeline finds them in `~/.vartriage/bundles/grch38/`.
+No `--gnomad`, `--clinvar`, `--gene-annotation`, or `--revel-scores` flags needed. The pipeline finds them in `~/.vartriage/bundles/grch38/`. The gnomAD bundle here covers chromosome 22 only, so frequencies for other chromosomes are missing. There is no CADD bundle; pass `--cadd-scores` or `--cadd-remote` if you want CADD.
 
 ### Mixing bundles with explicit paths
 
@@ -625,7 +623,7 @@ vartriage bundle verify
 
 ### Clinical reports with bundles
 
-Combine `--use-bundles` with clinical output for a zero-config clinical workflow:
+Combine `--use-bundles` with clinical output to resolve reference files from installed bundles (gnomAD covers chr22 only; no CADD bundle):
 
 ```bash
 vartriage \
@@ -735,19 +733,13 @@ pipeline.run()
 
 ### Cache management
 
-```bash
-# Check cache stats (entries, disk size, hit rate)
-vartriage api cache stats
-
-# Clear the cache to force fresh API queries
-vartriage api cache clear
-```
+API responses are cached in a SQLite file, by default `~/.vartriage/api_cache.db` (`cache_path` in `APIConfig`). There is no CLI command to inspect or clear it. Delete the file to force fresh API queries.
 
 ### Performance note
 
 API mode is 20-130x slower than local mode depending on variant count. For whole-exome or whole-genome datasets, use local mode with the bundle downloader instead:
 
 ```bash
-vartriage bundle download --bundle all
+vartriage bundle download --all
 vartriage --vcf wgs.vcf.gz --output results.json --use-bundles
 ```

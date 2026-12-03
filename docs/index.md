@@ -4,7 +4,7 @@ A streaming computational triage pre-filter and VUS stratification pipeline for 
 
 VarTriage operates as an audited computational pre-filter for clinical and research genomics pipelines. By implementing the ClinGen SVI Bayesian point system, it maintains high positive predictive value (91.6% PPV) on positive calls while conservatively holding variants lacking experimental functional assays or patient-level segregation data at VUS rather than risking clinical overcalls.
 
-Reads a VCF, applies quality filters, annotates functional consequence and population frequency, computes pathogenicity scores, runs ACMG/AMP evidence classification, and writes a ranked candidate list in JSON, CSV, or PDF.
+Reads a VCF, applies quality filters, annotates functional consequence and population frequency, computes pathogenicity scores, runs ACMG/AMP evidence classification, and writes a ranked candidate list in JSON, CSV, PDF, annotated VCF, or clinical HTML/PDF/DOCX.
 
 ## Install
 

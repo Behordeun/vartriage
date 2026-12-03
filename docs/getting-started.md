@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.10 to 3.12 (the versions tested in CI)
 - A VCF file (`.vcf` or `.vcf.gz` with `.tbi` index)
 - Reference files for annotation (gnomAD, gene models, optionally ClinVar) **or** API mode (`pip install vartriage[api]`) which queries remote services instead
 - Reference genome FASTA with index (optional, enables codon-level consequence calling and variant normalization)
@@ -26,6 +26,8 @@ With PDF report support:
 ```bash
 pip install vartriage[pdf]
 ```
+
+On Python 3.10 the `pdf` extra installs nothing, because `reportlab` and `weasyprint` (used by the `clinical` extra and `[all]`) require Python 3.11 or newer. PDF and `clinical-pdf` output need 3.11+.
 
 With API annotation mode (no local reference files needed):
 
@@ -62,7 +64,6 @@ config = PipelineConfig(
         clinvar_path=Path("clinvar_20240101.tsv"),
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.01,
         cadd_scores_path=Path("cadd_scores.tsv"),
         revel_scores_path=Path("revel_scores.tsv"),
     ),
@@ -103,7 +104,7 @@ vartriage \
   --revel-scores revel_scores.tsv
 ```
 
-On success, the CLI prints the output path and exits 0. On failure, it prints the error to stderr and exits 1.
+On success, the CLI prints the output path and exits 0. On failure it prints the error to stderr and exits with one of these codes: 1 for a runtime or missing-file error, 2 for invalid arguments or configuration, 3 when `--strict-qc` is set and a QC metric reaches FAIL.
 
 For the full flag reference:
 
@@ -134,6 +135,8 @@ vartriage bundle download --bundle gencode
 vartriage bundle download --bundle revel
 vartriage --vcf sample.vcf.gz --output results.json --use-bundles
 ```
+
+The gnomAD bundle covers chromosome 22 only, and there is no CADD bundle (use `--cadd-scores` or `--cadd-remote`).
 
 Or use API mode (v0.7.0+) for gene panels without any local files:
 

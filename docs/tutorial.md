@@ -43,7 +43,6 @@ config = PipelineConfig(
         clinvar_path=Path("references/clinvar_20240101.tsv"),
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.001,  # stringent for rare disease
         cadd_scores_path=Path("references/cadd_v1.7.tsv"),
         revel_scores_path=Path("references/revel_v1.3.tsv"),
     ),
@@ -51,7 +50,7 @@ config = PipelineConfig(
 )
 ```
 
-Configuration validates at construction. If a reference file path does not exist, you get a `FileNotFoundError` immediately.
+Value ranges are checked when each config object is constructed. Missing reference files raise `FileNotFoundError` when you construct `Pipeline(config)`, before any variant is read. Common variants are not dropped by a frequency cutoff; BA1/BS1 benign evidence tags in ACMG classification handle them.
 
 ## 3. Run the pipeline
 
@@ -75,7 +74,7 @@ VCFParser → QualityFilter → AnnotationEngine → [GeneKnowledgeAnnotator] �
 
 ## 4. Interpret the output
 
-The JSON output is an array of classified variants, sorted by `prioritization_score` (highest first):
+The JSON output is an array of classified variants, ordered by `composite_rank`, highest first, with unranked variants last. Sorting is applied within each batch of variants rather than across the whole file:
 
 ```json
 [
@@ -111,7 +110,7 @@ The JSON output is an array of classified variants, sorted by `prioritization_sc
 Key fields:
 
 - `prioritization_score`: 0 to 1, higher means more likely pathogenic. The score is the maximum of the available REVEL, SpliceAI and CADD Phred/99 (capped at 1.0) scores; the variant consequence is not used. This is the recommended ranking method.
-- `composite_rank`: legacy weighted average (deprecated, no removal version set). Kept for backward compatibility.
+- `composite_rank`: legacy weighted average, retained for backward compatibility with no removal version set. Use `prioritization_score` when you want the recommended ranking.
 - `evidence_tags`: which ACMG criteria were satisfied
 - `acmg_classification`: final call (Pathogenic, Likely_Pathogenic, VUS, Likely_Benign, or Benign)
 - `allele_frequency`: null means the variant wasn't found in gnomAD
@@ -142,9 +141,8 @@ vartriage \
   --clinvar references/clinvar_20240101.tsv \
   --cadd-scores references/cadd_v1.7.tsv \
   --revel-scores references/revel_v1.3.tsv \
-  --spliceai-scores references/spliceai_scores.tsv
+  --spliceai-scores references/spliceai_scores.tsv \
   --gene-list references/cardiac_panel.txt
-  --spliceai-scores references/spliceai_scores.tsv
 ```
 
 Output is identical to the Python API: same JSON structure, same ranking.
@@ -284,7 +282,6 @@ config = PipelineConfig(
         clinvar_path=Path("references/clinvar_20240101.tsv"),
     ),
     prioritization=PrioritizationConfig(
-        max_allele_frequency=0.001,
         cadd_scores_path=Path("references/cadd_v1.7.tsv"),
         revel_scores_path=Path("references/revel_v1.3.tsv"),
         spliceai_scores_path=Path("references/spliceai_scores.tsv"),
@@ -306,7 +303,7 @@ pipeline.run()
 For a printable PDF, change the format and install weasyprint:
 
 ```bash
-pip install weasyprint
+pip install vartriage[clinical]   # weasyprint requires Python 3.11+
 
 vartriage \
   --vcf proband_exome.vcf.gz \
@@ -328,7 +325,7 @@ vartriage \
 For a Word document compatible with institutional templates:
 
 ```bash
-pip install python-docx
+pip install vartriage[clinical]
 
 vartriage \
   --vcf proband_exome.vcf.gz \

@@ -12,14 +12,13 @@ cd vartriage
 pip install -e ".[dev]"
 ```
 
-This installs pytest, hypothesis, pytest-cov, and mypy alongside the core package.
+This installs pytest, hypothesis, pytest-cov, httpx, mypy, and (on Python 3.11 and newer) pre-commit alongside the core package.
 
 ### Pre-commit Hooks
 
-Install pre-commit to run formatting and lint checks on every commit:
+The `dev` extra already installs pre-commit on Python 3.11 and newer. On Python 3.10 install it yourself with `pip install pre-commit`. Then enable the hooks so formatting and lint checks run on every commit:
 
 ```bash
-uv pip install pre-commit
 pre-commit install
 ```
 
@@ -33,7 +32,7 @@ For the optional fast backends (polars, pyranges) and PDF support:
 pip install -e ".[all]"
 ```
 
-This pulls in polars, pyranges, and reportlab.
+This pulls in polars, pyranges, reportlab, weasyprint, pydyf, python-docx, and httpx. reportlab and weasyprint are only installed on Python 3.11 and newer.
 
 ## Running Tests
 
@@ -54,14 +53,10 @@ The project uses [Hypothesis](https://hypothesis.readthedocs.io/) for property-b
 | Profile   | Max Examples | Usage                          |
 | --------- | ------------ | ------------------------------ |
 | `dev`     | 50           | Default for local development  |
-| `ci`      | 500          | Used in CI pipelines           |
+| `ci`      | 500          | Heavier runs                   |
 | `debug`   | 10           | Quick iteration when debugging |
 
-Switch profiles via the `HYPOTHESIS_PROFILE` environment variable:
-
-```bash
-HYPOTHESIS_PROFILE=ci pytest
-```
+The profiles are registered in `tests/conftest.py`, which loads `dev` unconditionally. Nothing reads a `HYPOTHESIS_PROFILE` environment variable, and CI does not select the `ci` profile. To use another profile, change the `settings.load_profile("dev")` line in `tests/conftest.py` locally.
 
 To skip slow performance benchmarks during local development:
 
@@ -115,10 +110,10 @@ Use the following prefixes for your branches:
 
 1. Create a branch from `main` using the naming convention above.
 2. Make your changes, keeping commits focused on a single logical change.
-3. Make sure CI passes:
-   - `pytest` (full suite)
-   - `mypy --strict` (zero errors)
-   - `pre-commit run --all-files` (ruff format + ruff check)
+3. Make sure the checks pass:
+   - `pytest` (full suite; CI also enforces the coverage gate)
+   - `mypy --strict` (zero errors; CI runs it)
+   - `pre-commit run --all-files` (ruff format + ruff check; run this locally, CI does not run it)
 4. Open a pull request against `main`.
 5. PRs require at least one approval before merging.
 6. Keep the PR description short: what changed, what you tested, open questions if any.
@@ -134,10 +129,16 @@ vartriage/
 ├── cohort/           # Multi-sample cohort analysis
 ├── filter/           # Quality, region, gene, sample, inheritance, secondary findings
 ├── io/               # VCF parser and error hierarchy
+├── knowledge/        # Gene-disease linkage (OMIM, ClinGen, HPO, constraint)
+├── mito/             # Mitochondrial variant analysis
 ├── models/           # Data models (Variant, AnnotatedVariant, CohortVariant, configs)
 ├── prioritization/   # Scoring and prioritization engine
+├── qc/               # VCF quality control pre-flight
+├── remote/           # Remote tabix scoring (CADD, gnomAD)
 ├── reporting/        # Report generation (JSON, CSV, PDF, VCF, clinical)
-├── data/             # Package data (ACMG SF gene list)
+├── structural/       # Structural variant triage
+├── validation/       # Benchmark and regression-check scripts
+├── data/             # Package data (ACMG SF gene list, knowledge, mito and SV reference files)
 ├── _internal/        # Internal utilities (cache, normalization, genetic code)
 ├── pipeline.py       # Top-level orchestrator
 ├── protocols.py      # Protocol interfaces
