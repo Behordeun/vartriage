@@ -266,9 +266,9 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help=(
-            "Flag variants in ACMG Secondary Findings (SF v3.2) genes "
-            "regardless of primary gene panel filter. Adds a dedicated "
-            "section to clinical reports."
+            "Keep variants in ACMG Secondary Findings (SF v3.2) genes even "
+            "when --gene-list would exclude them, and mark them "
+            "secondary_finding in JSON output."
         ),
     )
 
@@ -620,6 +620,7 @@ def _run_pipeline(
         mito=_build_mito_config(args),
         remote=remote_config,
         qc=_build_qc_config(args),
+        secondary_findings=args.secondary_findings,
     )
 
     pipeline = Pipeline(pipeline_config)

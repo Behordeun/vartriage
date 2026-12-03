@@ -176,7 +176,7 @@ vartriage bundle download --all
 vartriage --vcf wgs.vcf --output results.json --use-bundles
 ```
 
-`bundle download --all` currently skips the `gnomad-sv` bundle (no working transform) and exits with code 1 after installing the others; see [Score Bundles](bundles.md).
+See [Score Bundles](bundles.md) for downloading reference bundles.
 
 ## Error Handling
 

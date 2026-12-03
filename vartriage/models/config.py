@@ -429,6 +429,9 @@ class PipelineConfig:
     gene_filter : GeneFilterConfig | None
         Gene list filtering settings. When None, gene filtering is disabled
         and the annotated stream passes directly to prioritization.
+    secondary_findings : bool
+        When True, variants in ACMG SF genes bypass the gene list filter and
+        are marked ``secondary_finding`` (shown in JSON output).
     """
 
     vcf_path: Path
@@ -452,6 +455,7 @@ class PipelineConfig:
     mito: MitoConfig | None = field(default=None)
     remote: RemoteTabixConfig | None = field(default=None)
     qc: QCConfig | None = field(default=None)
+    secondary_findings: bool = False
 
     def __post_init__(self) -> None:
         fmt = self.report.output_format

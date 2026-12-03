@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -330,3 +331,52 @@ class TestListAndRegistry:
     ) -> None:
         code, out, _ = run(capsys, "update-registry")
         assert code == 0 and "Registry version: test" in out and "Bundles: 3" in out
+
+
+class TestStrictChecksumsWithoutDigest:
+    """--strict-checksums must fail up front when the registry has no digest."""
+
+    def test_single_download_fails_before_downloading(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        code, _, err = run(
+            capsys, "download", "--bundle", "alpha", "--strict-checksums"
+        )
+        assert code == 1
+        assert "no SHA-256 digest" in err
+        assert "Nothing was downloaded" in err
+        assert _stored_files(tmp_path) == []
+
+    def test_single_download_without_flag_still_works(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code, _, _ = run(capsys, "download", "--bundle", "alpha")
+        assert code == 0
+
+    def test_download_all_skips_every_bundle_without_a_digest(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        code, _, err = run(capsys, "download", "--all", "--strict-checksums")
+        assert code == 1
+        assert "Skipping 'alpha'" in err and "Skipping 'beta'" in err
+        assert _stored_files(tmp_path) == []
+
+    def test_download_all_installs_the_bundle_that_has_a_digest(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        bundles = dict(REGISTRY.bundles)
+        bundles["alpha"] = replace(
+            bundles["alpha"], checksum_sha256="sha256:" + "0" * 64
+        )
+        registry = BundleRegistry(
+            version="test", updated_at="2026-01-01", bundles=bundles
+        )
+        monkeypatch.setattr(
+            BundleRegistry, "load", classmethod(lambda cls, path=None: registry)
+        )
+        code, out, err = run(capsys, "download", "--all", "--strict-checksums")
+        assert code == 1
+        assert "Skipping 'beta'" in err and "Skipping 'alpha'" not in err
+        assert "Batch complete: 1 succeeded" in out

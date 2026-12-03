@@ -93,7 +93,7 @@ python scripts/download_clingen_dosage.py --output vartriage/data/clingen_dosage
 
 Tab-separated BED format: `chrom`, `start`, `end`, `sv_type`, `allele_frequency`
 
-The registry lists a `gnomad-sv` bundle (gnomAD-SV v4.1, ~1 GB), but its transform type has no implementation in the current release, so `vartriage bundle download --bundle gnomad-sv` exits with code 1 and the message "Unknown transform type: sv_vcf_to_bed" before downloading anything (`bundle download --all` skips it and exits 1 after installing the rest). With `--no-transform` it fetches only the raw gnomAD-SV VCF, which `--gnomad-sv` cannot read. Build the BED/TSV yourself from the gnomAD-SV release.
+The `gnomad-sv` bundle (gnomAD-SV v4.1, about 1 GB) downloads the sites VCF and converts it to this BED: `vartriage bundle download --bundle gnomad-sv` writes `~/.vartriage/bundles/grch38/gnomad-sv/gnomad-sv.tsv`, which you pass to `--gnomad-sv`. `--use-bundles` does not pick it up for `vartriage sv`. The conversion keeps intra-chromosomal records that have `END`, `SVTYPE` and `AF`. Breakends (`BND`, `CTX`), records whose `CHR2` differs from the contig, and records without a numeric `AF` are dropped. Types are written as gnomAD labels, so only types that the SV classifier also uses (for example `DEL`, `DUP`, `INS`, `INV`) can match.
 
 ### Pathogenic/benign region BED files
 
