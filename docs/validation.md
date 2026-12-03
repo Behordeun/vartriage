@@ -198,6 +198,8 @@ brew install bcftools htslib wget  # macOS
 
 The script handles downloading, extraction, running the pipeline, and computing metrics. Expect ~20 GB of downloads on first run (gnomAD chr22 is the largest file). Subsequent runs reuse cached downloads.
 
+By default the script passes no reference FASTA, so consequences use the positional heuristic. Add `--reference-fasta /path/to/GRCh38.fa` (indexed with `samtools faidx`) to resolve codons from the sequence. Each run writes `results/reference_fasta_<timestamp>.txt` recording which of the two was used, so a result file can be interpreted later. Runs of this script before the option existed passed no FASTA. Whether the Stage 3 benchmark above used one was not recorded.
+
 ## Data sources
 
 | Resource                          | Size    | Source                                                                                                                           |
