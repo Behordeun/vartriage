@@ -3,7 +3,7 @@
 ## Data flow
 
 ```text
-[QCPreflight] → VCFParser → [SampleExtractor|InheritanceFilter] → [RegionFilter] → QualityFilter → AnnotationEngine → [GeneFilter] → [SecondaryFindingsFilter] → [GeneKnowledgeAnnotator] → PrioritizationEngine → [PhenotypeBoost] → ACMGClassifier → ReportGenerator
+[QCPreflight] → VCFParser → [SampleExtractor|InheritanceFilter] → [RegionFilter] → QualityFilter → AnnotationEngine → [GeneFilter] → [GeneKnowledgeAnnotator] → PrioritizationEngine → [PhenotypeBoost] → ACMGClassifier → ReportGenerator
 ```
 
 Stages in brackets are optional. They activate based on configuration:
@@ -13,7 +13,7 @@ Stages in brackets are optional. They activate based on configuration:
 - `InheritanceFilter` activates with `--proband/--mother/--father`
 - `RegionFilter` activates with `--regions`
 - `GeneFilter` activates with `--gene-list`
-- `SecondaryFindingsFilter` activates with `--secondary-findings`
+- `SecondaryFindingsFilter` is not part of the pipeline (see Secondary Findings Screening below)
 - `GeneKnowledgeAnnotator` activates with `--knowledge-dir` or when bundled knowledge data is present
 - `PhenotypeBoost` activates with `--hpo-terms`
 
@@ -242,11 +242,11 @@ Restricts the annotated variant stream to only those variants whose gene symbol 
 
 **Configuration:** `GeneFilterConfig(gene_list_path=Path("my_panel.txt"))`
 
-## Secondary Findings Screening (optional, v0.10.0+)
+## Secondary Findings Screening (standalone class, not wired into the pipeline)
 
 **Class:** `SecondaryFindingsFilter`
 
-Flags variants in the 71 ACMG Secondary Findings (SF v3.2) medically actionable genes, regardless of whether they pass the primary gene panel filter.
+Flags variants in the 71 ACMG Secondary Findings (SF v3.2) medically actionable genes, regardless of whether they pass the primary gene panel filter. `SecondaryFindingsFilter` is a standalone class and is not part of `Pipeline.run`. The `--secondary-findings` option is accepted by the CLI, but nothing in the pipeline reads it, so it currently has no effect. Use the class directly in Python.
 
 **Input:** Iterator of `AnnotatedVariant`.
 
@@ -260,9 +260,7 @@ Flags variants in the 71 ACMG Secondary Findings (SF v3.2) medically actionable 
 - `is_secondary_finding(gene_name)` method for point queries
 - `split_stream()` method separates the variant stream into primary and secondary finding subsets
 
-Clinical reports include a dedicated secondary findings section when this filter is active.
-
-**CLI:** `--secondary-findings`
+Clinical reports do not currently include a secondary findings section.
 
 ## Prioritization
 
@@ -292,11 +290,13 @@ Filters by allele frequency and computes composite pathogenicity scores.
 
 A separate `prioritization_score` field uses literature-validated scoring:
 
-- Missense variants: REVEL score directly (threshold 0.7 validated against ClinGen)
-- Splice-adjacent variants: SpliceAI delta score
-- Non-missense: CADD Phred / 99 (capped at 1.0), matching the composite-rank normalization
+The score is the maximum of whichever of these are available (the variant's consequence is not used):
 
-This is the recommended ranking method. `composite_rank` (legacy weighted average) is kept for backward compatibility but deprecated. Both are present in output; `composite_rank` will be removed in v1.0.0.
+- REVEL score
+- SpliceAI delta score
+- CADD Phred / 99 (capped at 1.0), matching the composite-rank normalization
+
+This is the recommended ranking method. `composite_rank` (legacy weighted average) is kept for backward compatibility but deprecated. Both are present in output; no removal version is set for `composite_rank`.
 
 **Configuration:** `PrioritizationConfig(max_allele_frequency=0.01, cadd_scores_path=None, revel_scores_path=None, spliceai_scores_path=None, batch_size=10_000)`
 
@@ -323,8 +323,9 @@ Pathogenic criteria:
 | PM2 | Supporting | All population AFs < 0.0001, or confirmed absent from gnomAD (population-specific when available; unconsulted data never triggers PM2) |
 | PM4 | Moderate | In-frame insertion/deletion or stop-loss variant in a non-repetitive region |
 | PM5 | Moderate | Novel missense at an amino acid position with known pathogenic missense in ClinVar (requires protein index) |
-| PP3 | Supporting | REVEL > 0.644, or SpliceAI > 0.5 on a splice-adjacent variant |
-| PP3 | Moderate | REVEL > 0.773 (ClinGen-calibrated, Pejaver et al. 2022) |
+| PP3 | Supporting | REVEL > 0.644, SpliceAI > 0.5 on a splice-adjacent variant, or CADD Phred >= 22.7 when no REVEL score is available |
+| PP3 | Moderate | REVEL > 0.773 (ClinGen-calibrated, Pejaver et al. 2022), or CADD Phred >= 28.1 when no REVEL score is available |
+| PP3 | Strong | REVEL > 0.932 (Pejaver et al. 2022) |
 | PP5 | Supporting | ClinVar Pathogenic, no conflicting Benign/Likely_Benign |
 
 Benign criteria:
@@ -335,11 +336,11 @@ Benign criteria:
 | BS1 | Strong | Any population AF > 1% (only when BA1 not already assigned) |
 | BP1 | Supporting | Missense in a gene where LoF is the established mechanism and missense is not known pathogenic |
 | BP3 | Supporting | In-frame indel in a repetitive sequence region without functional domain disruption |
-| BP4 | Supporting | Missense with REVEL < 0.290, or non-missense with CADD Phred < 10 |
+| BP4 | Supporting | Missense with REVEL < 0.290, missense with CADD Phred < 10 when no REVEL score is available, or other non-truncating consequences with CADD Phred < 10 |
 | BP4 | Moderate | Missense with REVEL < 0.183 (ClinGen-calibrated, Pejaver et al. 2022) |
 | BP7 | Supporting | Synonymous with SpliceAI < 0.1 |
 
-BS2 (strong benign) is emitted for a variant observed homozygous in gnomAD when the gene is associated with a dominant disorder, using the gnomAD homozygote count (nhomalt / AC_Hom). It does not fire for recessive genes, where homozygous carriers are expected. The "2 Strong benign" combining path can therefore be reached by BS1 plus BS2.
+BS2 (strong benign) is emitted for a variant observed homozygous in gnomAD when the gene is associated with a dominant disorder, using the gnomAD homozygote count (nhomalt / AC_Hom). It does not fire for recessive genes, where homozygous carriers are expected. BS1 plus BS2 (-8 points) reaches Benign (<= -7).
 
 **Combining (ClinGen SVI point system, Tavtigian et al. 2018, 2020):**
 
@@ -347,7 +348,7 @@ Each criterion contributes signed points by strength (Supporting 1, Moderate 2, 
 
 - **Pathogenic:** total >= 10
 - **Likely_Pathogenic:** total 6 to 9
-- **VUS:** total -5 to 5 (insufficient net evidence in either direction)
+- **VUS:** total 0 to 5 (insufficient net evidence in either direction)
 - **Likely_Benign:** total -6 to -1
 - **Benign:** total <= -7, or BA1 (standalone override)
 
@@ -403,7 +404,7 @@ The `EvidenceNarrativeBuilder` transforms raw ClassifiedVariant fields into huma
 
 - Gene name and protein consequence
 - Allele frequency with denominator context (e.g., "0.000008 (1 in 125,000)")
-- Predictor scores with scale context (e.g., "REVEL: 0.95 (scale 0-1, threshold 0.7)")
+- Predictor scores with scale context (e.g., "REVEL: 0.95 (scale 0-1)"; the generated text currently also prints a fixed "threshold 0.7" for REVEL, which does not match the PP3 cutoffs of 0.644, 0.773 and 0.932)
 - ACMG evidence tags with one-sentence explanations of why each tag fired
 - Inheritance pattern when available
 - Notes on missing data sources

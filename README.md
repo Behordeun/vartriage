@@ -41,16 +41,16 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 
 Reference files are cached after first parse. Subsequent runs load from cache in seconds.
 
-**Validation (v1.2.0 ClinGen eRepo Expert-Panel Benchmark, 6,476 P/LP Variants):**
+**Validation (v1.2.0 ClinGen eRepo Expert-Panel Benchmark, 15,334 variants including 6,476 expert P/LP; sensitivities use 6,476, PPV uses the 3,344 P/LP calls, kappa uses all 15,334):**
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
-| Positive Predictive Value (PPV) | 0.916 | [0.907, 0.925] | 6,476 |
+| Positive Predictive Value (PPV) | 0.916 | [0.906, 0.925] | 3,344 (P/LP calls) |
 | Overall Pathogenic Sensitivity | 0.473 | [0.461, 0.485] | 6,476 |
 | Nonsense Sensitivity | 0.815 | [0.798, 0.831] | 2,134 |
 | Splice-Site Sensitivity | 0.775 | [0.746, 0.800] | 918 |
 | Missense Sensitivity | 0.185 | [0.172, 0.198] | 3,319 |
-| Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 21,506 |
+| Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 15,334 |
 
 All confidence intervals are 95% Wilson score intervals. Metrics reflect the shipped v1.2.0 production configuration (strict ClinGen SVI point combining, PM2 at Supporting [+1 point] per ClinGen SVI 2020 recommendations, and PVS1 Very Strong gated on established ClinGen loss-of-function disease mechanisms).
 
