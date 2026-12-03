@@ -89,12 +89,13 @@ This uses the config in `pyproject.toml` (Python 3.10 target, strict mode). A cl
 
 ## Code Style
 
-We use **ruff** for both formatting and linting, the same hooks that `pre-commit` runs. Before opening a PR:
+We use **ruff** for both formatting and linting, run through `pre-commit`. Before opening a PR:
 
 ```bash
-ruff format .
-ruff check .
+pre-commit run --all-files
 ```
+
+That runs `ruff` and `ruff format` in an isolated environment, so nothing else needs installing. To run ruff directly, install it first with `pip install ruff`, then use `ruff format .` and `ruff check .`.
 
 Fix any auto-fixable lint issues with:
 
@@ -117,7 +118,7 @@ Use the following prefixes for your branches:
 3. Make sure CI passes:
    - `pytest` (full suite)
    - `mypy --strict` (zero errors)
-   - ruff format + ruff check (formatting/lint)
+   - `pre-commit run --all-files` (ruff format + ruff check)
 4. Open a pull request against `main`.
 5. PRs require at least one approval before merging.
 6. Keep the PR description short: what changed, what you tested, open questions if any.
