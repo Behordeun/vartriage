@@ -416,6 +416,9 @@ class AnnotatedVariant:
     frequency_state : Optional[ResolutionState]
         Tri-state lookup outcome (FOUND, CONFIRMED_ABSENT, LOOKUP_FAILED),
         or None if unconsulted.
+    secondary_finding : bool
+        True when ``--secondary-findings`` is active and the gene is on the
+        ACMG SF list.
     """
 
     variant: Variant
@@ -432,6 +435,7 @@ class AnnotatedVariant:
     gene_context: GeneContext | None = None
     protein_change: ProteinChange | None = None
     frequency_state: ResolutionState | None = None
+    secondary_finding: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -192,7 +192,7 @@ Stages in brackets activate conditionally:
 - **InheritanceFilter** (`--proband/--mother/--father`): classifies variants into Mendelian inheritance patterns (de_novo, dominant, recessive, compound_het, x_linked) based on trio genotypes. Mutually exclusive with SampleExtractor.
 - **RegionFilter** (`--regions`): restricts to variants overlapping BED intervals.
 - **GeneFilter** (`--gene-list`): post-annotation filter keeping only variants in specified genes.
-- **SecondaryFindingsFilter** (not wired into the pipeline): a standalone class that flags variants in ACMG SF v3.2 genes. The `--secondary-findings` CLI option is accepted but not applied by `Pipeline`.
+- **SecondaryFindingsFilter** (`--secondary-findings`): marks variants in ACMG SF v3.2 genes (`secondary_finding` in JSON output) and keeps them when `--gene-list` would otherwise drop them.
 - **GeneKnowledgeAnnotator** (`--knowledge-dir` or bundled data): enriches variants with OMIM disease associations, ClinGen validity, HPO phenotype terms, gnomAD constraint, and actionability. Filters by inheritance mode and actionability when configured.
 - **PhenotypeBoost** (`--hpo-terms`): applies a multiplicative score boost (1.0-2.0) to variants in genes matching patient HPO phenotype terms.
 

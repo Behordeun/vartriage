@@ -20,12 +20,16 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from vartriage.mito.frequency import HelixMTdbDatabase
 from vartriage.mito.gene_map import MtGeneContext, MtGeneMap
 from vartriage.mito.heteroplasmy import HeteroplasmyLevel, extract_heteroplasmy
 from vartriage.mito.mitomap import MitomapDatabase, MitomapEntry
 from vartriage.models.variant import Variant
+
+if TYPE_CHECKING:
+    from vartriage.mito.maternal import MaternalInheritanceResult
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +69,9 @@ class MitoClassifiedVariant:
         HelixMTdb population allele frequency, or None if novel.
     classification_reason
         Human-readable explanation of why this classification was assigned.
+    maternal_inheritance
+        Trio maternal inheritance check, or None when no trio is configured
+        or the genotypes needed for the check are unavailable.
     """
 
     variant: Variant
@@ -74,6 +81,7 @@ class MitoClassifiedVariant:
     mitomap_entry: MitomapEntry | None
     helix_af: float | None
     classification_reason: str
+    maternal_inheritance: MaternalInheritanceResult | None = None
 
 
 class MitochondrialClassifier:
