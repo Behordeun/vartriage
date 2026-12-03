@@ -20,7 +20,7 @@ from vartriage.bundle.downloader import (
     DownloadResult,
 )
 from vartriage.bundle.registry import BundleEntry, BundleRegistry
-from vartriage.bundle.transformer import TransformResult, get_transformer
+from vartriage.bundle.transformer import TransformResult
 from vartriage.cli import main
 
 
@@ -180,37 +180,66 @@ class TestDownloadSingle:
 
 @pytest.fixture()
 def unknown_transform(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Registry whose only bundle names a transform type that does not exist."""
-    entry = dataclasses.replace(
+    """Registry with a normal bundle and one that names a nonexistent transform."""
+    bad = dataclasses.replace(
         _entry("sv", ["grch38"], {"grch38": "https://x.test/sv.vcf.gz"}),
         transform_type="no_such_transform",
     )
     registry = BundleRegistry(
-        version="test", updated_at="2026-01-01", bundles={"sv": entry}
+        version="test",
+        updated_at="2026-01-01",
+        bundles={"alpha": REGISTRY.bundles["alpha"], "sv": bad},
     )
     monkeypatch.setattr(
         BundleRegistry, "load", classmethod(lambda cls, path=None: registry)
     )
-    monkeypatch.setattr(bundle_cli, "get_transformer", get_transformer)
+
+    def fake_get_transformer(transform_type: str, bundle_name: str = "") -> object:
+        if transform_type == "no_such_transform":
+            raise ValueError(f"Unknown transform type: {transform_type}")
+        return FakeTransformer()
+
+    monkeypatch.setattr(bundle_cli, "get_transformer", fake_get_transformer)
+
+
+def _stored_files(tmp_path: Path) -> list[Path]:
+    root = tmp_path / "bundles"
+    return [p for p in root.rglob("*") if p.is_file()] if root.exists() else []
 
 
 @pytest.mark.usefixtures("unknown_transform")
 class TestUnknownTransformType:
-    def test_single_download_reports_and_keeps_raw_file(
+    def test_single_download_fails_before_downloading(
         self, capsys: pytest.CaptureFixture[str], tmp_path: Path
     ) -> None:
         code, _, err = run(capsys, "download", "--bundle", "sv")
-        assert code == 0
+        assert code == 1
         assert "Unknown transform type: no_such_transform" in err
-        files = [p for p in (tmp_path / "bundles").rglob("*") if p.is_file()]
-        assert any(p.read_bytes() == b"raw data" for p in files)
+        assert "--no-transform" in err
+        assert _stored_files(tmp_path) == []
 
-    def test_download_all_reports_instead_of_crashing(
+    def test_single_download_with_no_transform_keeps_raw_file(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        code, _, _ = run(capsys, "download", "--bundle", "sv", "--no-transform")
+        assert code == 0
+        assert any(p.read_bytes() == b"raw data" for p in _stored_files(tmp_path))
+
+    def test_download_all_skips_the_bad_bundle_and_exits_1(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        code, out, err = run(capsys, "download", "--all")
+        assert code == 1
+        assert "Skipping 'sv': Unknown transform type: no_such_transform" in err
+        assert "Batch complete: 1 succeeded" in out
+        names = {p.parent.name for p in _stored_files(tmp_path)}
+        assert "alpha" in names and "sv" not in names
+
+    def test_download_all_with_no_transform_fetches_everything(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        code, _, err = run(capsys, "download", "--all")
-        assert code == 0
-        assert "Unknown transform type: no_such_transform" in err
+        code, out, _ = run(capsys, "download", "--all", "--no-transform")
+        assert code == 0 and "Batch complete: 2 succeeded" in out
 
 
 class TestDownloadAll:
