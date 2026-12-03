@@ -51,12 +51,12 @@ Name                           Source   Build    Description
 cadd-v1.7-grch37               cadd     grch37   CADD v1.7 all possible SNVs, GRCh37
 cadd-v1.7-grch38               cadd     grch38   CADD v1.7 all possible SNVs, GRCh38
 cadd-v1.7-indels-grch38        cadd     grch38   CADD v1.7 pre-scored gnomAD indels, GRCh38
-gnomad-v4-grch38               gnomad   grch38   gnomAD v4.1.1 composite (exomes with genomes fallback), GRCh38
 gnomad-exomes-v4-grch38        gnomad   grch38   gnomAD exomes v4.1.1 per-chromosome VCF, GRCh38
 gnomad-genomes-v4-grch38       gnomad   grch38   gnomAD genomes v4.1.1 per-chromosome VCF, GRCh38
+gnomad-v4-grch38               gnomad   grch38   gnomAD v4.1.1 composite exomes with genomes fallback, GRCh38
 ```
 
-The `gnomad-v4-grch38` preset queries exomes first, and for variants unobserved in exomes, automatically queries gnomAD v4.1.1 genomes. Both share the local cache (`~/.vartriage/remote_cache.db`), avoiding redundant remote queries across subsequent runs.
+The `gnomad-v4-grch38` preset queries exomes first, and for variants unobserved in exomes, automatically queries gnomAD v4.1.1 genomes. The `gnomad-exomes-v4-grch38` preset (or any URL containing `gnomad.exomes.v4`) behaves the same way: it also falls back to genomes, so there is no exomes-only mode. Use `gnomad-genomes-v4-grch38` for genomes only. The exomes and genomes lookups share the local cache (`~/.vartriage/remote_cache.db`), avoiding redundant remote queries across subsequent runs.
 
 Filter by source:
 
@@ -168,20 +168,16 @@ cadd_presets = list_presets(source="cadd")
 
 ## Configuration File
 
-Remote tabix settings can be persisted in `~/.vartriage/config.toml`:
+Remote tabix settings are not read from `~/.vartriage/config.toml`. On the command line only `--cadd-remote`, `--gnomad-remote` and `--remote-cache-ttl` are available. The other settings are `RemoteTabixConfig` fields for the Python API, with these defaults:
 
-```toml
-[remote]
-cadd_url = "cadd-v1.7-grch38"
-gnomad_url = "gnomad-exomes-v4-grch38"
-cache_ttl_days = 30
-cache_path = "~/.vartriage/remote_cache.db"
-connect_timeout = 10.0
-read_timeout = 30.0
-max_retries = 3
-```
-
-CLI flags override config file values.
+| Field | Default |
+| ----- | ------- |
+| `cache_path` | `~/.vartriage/remote_cache.db` |
+| `connect_timeout` | 10.0 seconds |
+| `read_timeout` | 30.0 seconds |
+| `max_retries` | 3 |
+| `batch_window_bp` | 10000 |
+| `gnomad_genomes_remote_url` | None (set it to override the genomes fallback resource) |
 
 ## Performance
 
@@ -213,4 +209,4 @@ Cold cache queries are network-bound. Subsequent runs with warm cache are fast. 
 Check network connectivity to the remote server. The CADD server (`krishna.gs.washington.edu`) and gnomAD S3 bucket must be reachable. Firewalls blocking HTTPS outbound on port 443 will trigger the breaker.
 
 **Cache growing large:**
-Run `vartriage remote list-presets` and check `~/.vartriage/remote_cache.db` size. Each cached score is ~100 bytes. A full WGS (5M variants) uses approximately 500 MB of cache.
+Check the size of `~/.vartriage/remote_cache.db` (for example with `ls -lh`). Each cached score is ~100 bytes. A full WGS (5M variants) uses approximately 500 MB of cache.

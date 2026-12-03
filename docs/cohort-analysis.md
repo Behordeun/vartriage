@@ -60,7 +60,7 @@ vartriage cohort \
   --use-bundles
 ```
 
-All reference file flags work the same as the standard single-sample pipeline. They apply uniformly across every sample in the cohort.
+The reference file flags work the same as in the standard single-sample pipeline and apply uniformly across every sample in the cohort. The exception is `--spliceai-db`, which the cohort command accepts but ignores; use `--spliceai-scores`.
 
 ### Parallel processing
 
@@ -87,7 +87,7 @@ vartriage cohort \
 
 | Flag | Default | Effect |
 | --- | --- | --- |
-| `--min-recurrence` | 2 | Variants appearing in fewer samples are excluded from output |
+| `--min-recurrence` | 2 | Variants appearing in fewer samples are excluded from output, except singletons while they are included. A value above 2 requires `--no-singletons`, otherwise the command exits with code 2 |
 | `--max-af` | 0.05 | Variants with gnomAD AF above this are excluded from aggregation entirely |
 | `--no-singletons` | false | Drop variants appearing in only one sample from the output |
 | `--output-format` | json | Choose `json` or `csv` |
@@ -144,6 +144,7 @@ cohort_config = CohortConfig(
     output_path=Path("cohort_results/"),
     cohort_name="study_arm_a",
     min_recurrence=3,
+    include_singletons=False,  # required when min_recurrence > 2
     parallel=True,
     max_workers=8,
 )
@@ -216,7 +217,7 @@ recurrent_only = aggregator.get_recurrent_variants(min_count=2)
 
 ## Output files
 
-Each cohort run produces three files in the output directory:
+Each cohort run produces three files in the output directory. The names below are for `json`; with `--output-format csv` the variants and gene burden files are `.csv` and the summary stays `{cohort_name}_summary.json`.
 
 ### Variants file (`{cohort_name}_variants.json`)
 
@@ -290,7 +291,7 @@ Array of objects, one per distinct variant coordinate:
 | sample_vcfs | list[Path] | required | At least 2 paths |
 | output_path | Path | required | Directory (created if missing) |
 | cohort_name | str | "cohort" | Used in output filenames |
-| min_recurrence | int | 2 | >= 1, excludes variants below this count (singletons bypass when include_singletons=True) |
+| min_recurrence | int | 2 | >= 1, excludes variants below this count (singletons bypass when include_singletons=True). include_singletons=True requires min_recurrence <= 2 |
 | output_format | str | "json" | "json" or "csv" |
 | max_af_threshold | float | 0.05 | 0.0 to 1.0 |
 | include_singletons | bool | True | Include single-sample variants |

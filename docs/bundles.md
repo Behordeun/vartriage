@@ -1,6 +1,6 @@
 # Score Bundles
 
-vartriage requires reference files (gnomAD, ClinVar, CADD, REVEL, SpliceAI, GENCODE) for annotation and classification. The bundle system automates downloading, transforming, and managing these files.
+vartriage requires reference files (gnomAD, ClinVar, CADD, REVEL, SpliceAI, GENCODE) for annotation and classification. The bundle system automates downloading, transforming, and managing ClinVar, GENCODE, REVEL, SpliceAI, gnomAD (chr22 exomes only) and gnomAD-SV. CADD has no bundle: use `--cadd-scores` or `--cadd-remote`.
 
 ## Quick start
 
@@ -8,7 +8,7 @@ vartriage requires reference files (gnomAD, ClinVar, CADD, REVEL, SpliceAI, GENC
 # List available bundles
 vartriage bundle list
 
-# Download ClinVar (smallest, ~80 MB)
+# Download ClinVar (~80 MB)
 vartriage bundle download --bundle clinvar
 
 # Run pipeline using installed bundles
@@ -23,7 +23,8 @@ vartriage --vcf input.vcf.gz --output results.json --use-bundles
 | `gnomad-exomes-chr22` | gnomAD v4.1.1 | ~4.7 GB | GRCh38 |
 | `revel` | REVEL v1.3 | ~2 GB | GRCh38 |
 | `gencode` | GENCODE v46 | ~50 MB | GRCh38 |
-| `spliceai` | SpliceAI (Illumina) | ~30 GB | GRCh37, GRCh38 |
+| `spliceai` | SpliceAI (Illumina) | ~30 GB | GRCh38 (GRCh37 is listed in the registry but has no download URL) |
+| `gnomad-sv` | gnomAD-SV v4.1 | ~1 GB | GRCh38 |
 
 ## Commands
 
@@ -39,7 +40,8 @@ vartriage bundle download --bundle revel --no-progress
 
 Options:
 
-- `--bundle NAME` - bundle to download (required)
+- `--bundle NAME` - bundle to download (required unless `--all` is given)
+- `--all` - download every bundle available for the build, skipping those already installed, using `download_concurrency` parallel downloads. `--dest` and the other options apply as for a single bundle. `gnomad-sv` has no working transformer in the current release, so the run ends with an unhandled error when it reaches that bundle (use `--no-transform` or download the other bundles individually)
 - `--build BUILD` - genome build, default from config (grch38)
 - `--dest DIR` - custom storage directory, given as a path relative to the configured storage root (absolute paths and paths that escape the root are rejected with exit code 1)
 - `--no-transform` - download raw file only, skip TSV conversion
@@ -82,7 +84,7 @@ vartriage bundle status
 
 ### `vartriage bundle update-registry`
 
-Check for registry updates (future: fetch from GitHub releases).
+Print the version, update date and bundle count of the registry bundled with the package. It does not contact the network; remote registry updates are not implemented.
 
 ```bash
 vartriage bundle update-registry
@@ -128,11 +130,10 @@ Bundles are stored at `~/.vartriage/bundles/` by default:
         manifest.json
 ```
 
-Override with environment variable:
+Override with an environment variable. `--use-bundles` reads bundles only from `~/.vartriage/bundles/` or `$VARTRIAGE_BUNDLE_STORAGE`. The `storage_path` setting in config.toml and `bundle download --dest` affect only the `vartriage bundle` subcommands.
 
 ```bash
 export VARTRIAGE_BUNDLE_STORAGE=/data/vartriage/bundles
-export VARTRIAGE_STRICT_CHECKSUMS=1
 ```
 
 ## Configuration
@@ -144,15 +145,12 @@ Create `~/.vartriage/config.toml` for persistent settings:
 default_build = "grch38"
 download_concurrency = 2
 storage_path = "~/.vartriage/bundles"
-auto_verify = true
 strict_checksums = false
-
-[bundle.proxy]
-http_proxy = ""
-https_proxy = ""
 ```
 
-When `strict_checksums` is enabled (or `VARTRIAGE_STRICT_CHECKSUMS=1`), bundle downloads and on-disk path resolution require valid, non-empty SHA-256 digests in manifests and registries, preventing unverified or modified reference tables from reaching downstream pipeline stages.
+The loader also parses `auto_verify` and `[bundle.proxy]` keys, but nothing reads them, so they have no effect. Downloads use Python's urllib, which honours the standard `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
+
+When `strict_checksums` is enabled (or `VARTRIAGE_STRICT_CHECKSUMS=1`), `bundle download` and `bundle verify` require valid, non-empty SHA-256 digests. Strict mode is not applied when `--use-bundles` resolves paths for the pipeline. The bundled registry currently records no raw SHA-256 digests, so strict downloads of registry bundles are rejected.
 
 ## Chromosome naming
 
@@ -167,5 +165,5 @@ No manual normalization needed when using bundles.
 ## Requirements
 
 - `bcftools` (for VCF-to-TSV transformation) OR `pysam` (Python fallback)
-- `wget` or `curl` (auto-detected for downloads)
+- No download tool is needed: downloads use Python's built-in urllib
 - Sufficient disk space (check with `vartriage bundle list` before downloading)

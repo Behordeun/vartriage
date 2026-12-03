@@ -46,7 +46,7 @@ vartriage --vcf patient.vcf.gz --output results.json \
 | Flag                     | Description                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------- |
 | `--hpo-terms`            | Comma-separated HPO term IDs (HP:NNNNNNN format). Activates phenotype boost     |
-| `--inheritance-mode`     | Filter to genes matching this mode: AD, AR, XL, XLD, XLR, MT                    |
+| `--inheritance-mode`     | Filter to genes matching this mode: AD, AR, XL, XLD, XLR, MT. Exact match on the OMIM code: `XL` does not match `XLD` or `XLR` |
 | `--flag-actionable`      | Annotate ClinGen actionable genes without filtering out non-actionable variants |
 | `--filter-actionable-only` | Filter stream to retain only variants in ClinGen actionable genes             |
 | `--knowledge-dir`        | Path to custom TSV data directory (defaults to bundled package data)            |
@@ -90,7 +90,7 @@ This is useful for consanguineous families where you expect homozygous AR varian
 VarTriage provides two complementary actionability controls:
 
 1. **Non-destructive annotation (`--flag-actionable`)**:
-   - Annotates each variant's `gene_context` with ClinGen actionability status and intervention type (surveillance, therapeutic, or surgical).
+   - `gene_context.is_actionable` is populated whenever gene-disease linkage is active, for any of the five flags, so this flag on its own only turns the linkage stage on. The intervention type is held in the knowledge base (bundled data: surveillance, therapeutic) but is not written to JSON or CSV output.
    - Preserves all variants in the stream without excluding non-actionable or uncurated genes.
    - Ideal for comprehensive reports where actionability is highlighted for downstream clinical review.
 
@@ -129,12 +129,12 @@ VarTriage provides two complementary actionability controls:
 
 ### CSV
 
-New columns appended after `evidence_tags`:
+New columns appended after `missing_data_sources`:
 
 | Column                  | Description                                               |
 | ----------------------- | --------------------------------------------------------- |
 | `disease_associations`  | Semicolon-separated: `"Dravet syndrome [MIM:607208] (AD)"`|
-| `clingen_validity`      | Definitive, Strong, Moderate, Limited, or empty           |
+| `clingen_validity`      | Definitive, Strong, Moderate, Limited, Disputed, Refuted, No Known Disease Relationship, or empty |
 | `gene_constraint_pli`   | pLI score (0.0-1.0)                                       |
 | `gene_constraint_loeuf` | LOEUF score                                               |
 | `gene_constraint_mis_z` | Missense Z-score                                          |
@@ -202,11 +202,11 @@ Bundled TSV files live at `vartriage/data/knowledge/`:
 
 ### Custom data
 
-To use your own gene-disease data, create a directory with the same TSV format and pass it via `--knowledge-dir`. Missing files are handled gracefully (logged warning, empty lookups).
+To use your own gene-disease data, create a directory with the same TSV format and pass it via `--knowledge-dir`. A missing file gives empty lookups and a logged warning; a file whose header lacks the required columns raises a `ValueError`.
 
 ### Updating bundled data
 
-The bundled dataset covers 22 clinically relevant genes and is current as of the release date. For broader coverage, prepare your own TSVs from:
+The bundled dataset covers 22 clinically relevant genes (15 of them with ClinGen actionability curations) and is current as of the release date. For broader coverage, prepare your own TSVs from:
 
 - [ClinGen Gene-Disease Validity](https://search.clinicalgenome.org/kb/gene-validity)
 - [HPO Gene Annotations](https://hpo.jax.org/data/annotations)
@@ -245,6 +245,6 @@ python scripts/validate_affected_patient.py
 ## Limitations
 
 - Phenotype matching uses exact HPO term overlap. Semantic similarity (HPO ontology traversal) is not yet implemented.
-- Bundled data covers 22 genes. Broader coverage requires custom TSV files.
+- Bundled data covers 22 genes (15 with actionability curations). Broader coverage requires custom TSV files.
 - Gene-disease data is static per release. Use `--knowledge-dir` for more current data.
 - Inheritance mode filtering uses OMIM annotations only (not patient genotype).

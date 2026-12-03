@@ -11,7 +11,7 @@ vartriage --vcf wgs.vcf.gz --output results.json
 # Override the minimum heteroplasmy threshold (default: 1%)
 vartriage --vcf wgs.vcf.gz --output results.json --mt-min-heteroplasmy 5.0
 
-# Skip mitochondrial analysis (targeted panels without mtDNA capture)
+# Skip mitochondrial analysis (targeted panels without mtDNA capture); any chrM variants then go through the nuclear ACMG pipeline
 vartriage --vcf panel.vcf.gz --output results.json --skip-mito
 ```
 
@@ -66,7 +66,7 @@ Heteroplasmy is extracted from VCF FORMAT fields:
 
 ### Filtering
 
-Variants below the `--mt-min-heteroplasmy` threshold (default 1.0%) are excluded from output. This filters sequencing artifacts and ultra-low-level noise.
+Variants below the `--mt-min-heteroplasmy` threshold (default 1.0%) are excluded from output. This filters sequencing artifacts and ultra-low-level noise. Variants with no extractable AD or AF are kept.
 
 ## Classification criteria
 
@@ -82,11 +82,12 @@ All three conditions must be met:
 
 ### Likely Pathogenic
 
-- Reported in MITOMAP (any status) AND
+- Confirmed in MITOMAP (status = "Cfrm") AND
 - Located in a protein-coding gene or tRNA AND
-- Moderate or higher heteroplasmy (>= 20%)
+- Moderate or higher heteroplasmy (>= 20%) AND
+- Not common in HelixMTdb (AF <= 0.1%; common variants are classified Benign or Likely Benign first)
 
-Also assigned when a variant is confirmed in MITOMAP and rare, but heteroplasmy data is unavailable.
+Also assigned when a variant is confirmed in MITOMAP and rare, but heteroplasmy data is unavailable. A MITOMAP report that is not confirmed, in a protein-coding gene or tRNA at moderate or higher heteroplasmy, is VUS ("requires validation").
 
 ### Benign
 
@@ -123,7 +124,7 @@ python scripts/download_mitomap.py --output vartriage/data/mito/mitomap_pathogen
 
 Population allele frequencies from [HelixMTdb](https://www.helix.com/pages/mitochondrial-variant-database), a large-scale mitochondrial database (~200k samples). Used to distinguish common haplogroup markers from rare potentially pathogenic variants.
 
-Since v1.4.0, `HelixMTdbDatabase` is also integrated as an automatic fallback in the primary `AnnotationEngine` for `chrM`/`MT` coordinates. Because public gnomAD releases do not distribute per-chromosome VCFs for `chrM`, this fallback resolves local population allele frequencies for mitochondrial variants during genome-wide triage, ensuring seamless BA1, BS1, and PM2 evaluation without external network calls.
+Since v1.4.0, `HelixMTdbDatabase` is also an automatic fallback in the primary `AnnotationEngine` for `chrM`/`MT` coordinates. Because public gnomAD releases do not distribute per-chromosome VCFs for `chrM`, this fallback resolves local population allele frequencies for mitochondrial variants that go through the nuclear `AnnotationEngine`, so BA1, BS1, and PM2 can be evaluated without external network calls. With mitochondrial analysis enabled (the default), chrM variants are routed to the mitochondrial sub-pipeline instead, which queries HelixMTdb itself, so the fallback applies mainly with `--skip-mito`.
 
 Update the bundled data:
 
@@ -144,13 +145,13 @@ Coordinates follow the revised Cambridge Reference Sequence (rCRS, NC_012920).
 
 ## Maternal inheritance check
 
-When trio data is available (proband + mother + father), the pipeline verifies maternal inheritance:
+The module `vartriage/mito/maternal.py` implements a maternal inheritance check for trio data (proband + mother + father), but the pipeline does not call it yet, so `--proband`, `--mother` and `--father` do not produce a maternal inheritance result for chrM variants. The module classifies a variant as:
 
 - **Maternal**: Present in mother, absent in father (expected for mtDNA)
 - **De novo**: Absent in both parents (rare but clinically significant)
 - **Paternal unexpected**: Detected in father (indicates NUMTs, contamination, or data error)
 
-This check is automatic when inheritance analysis is configured with `--proband`, `--mother`, and `--father` flags.
+It can be called directly from Python (`check_maternal_inheritance`, `annotate_maternal_inheritance`).
 
 ## Output format
 
@@ -176,7 +177,7 @@ When mitochondrial variants are present, JSON output includes a `mitochondrial_f
       "mt_gene": "MT-TL1",
       "mt_gene_type": "tRNA",
       "helix_af": 0.0002,
-      "classification_reason": "Reported in MITOMAP ..."
+      "classification_reason": "Confirmed in MITOMAP (MELAS / Leigh syndrome / Diabetes-Deafness, status=Cfrm), in tRNA region (MT-TL1), heteroplasmy 85.2%"
     }
   ],
   "metadata": {

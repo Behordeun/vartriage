@@ -1,6 +1,10 @@
 # Reference Files
 
-All reference files are tab-separated with a header row. Column names must match exactly.
+All reference files are tab-separated. Header handling differs by file:
+
+- gnomAD: the header must contain `chrom`, `pos`, `ref`, `alt` and `af` (case-insensitive).
+- ClinVar: the header is optional; line 1 is skipped if it starts with `chrom`.
+- CADD, REVEL and SpliceAI: columns are read by position (five tab-separated columns in the order shown) and the header is not checked. Write the header as `#chrom` so it is skipped silently; a plain `chrom` header line is skipped with a logged warning.
 
 ## Gene List
 
@@ -77,13 +81,15 @@ Clinical significance assertions. Used during annotation and ACMG classification
 | `alt` | str | Alternate allele |
 | `clinical_significance` | str | One of the accepted values below |
 
-**Accepted values for `clinical_significance`:**
+**Preferred values for `clinical_significance`:**
 
 - `Pathogenic`
 - `Likely pathogenic`
 - `Uncertain significance`
 - `Likely benign`
 - `Benign`
+
+Differences in case or surrounding whitespace, qualifiers after a comma (for example `Likely pathogenic, low penetrance`), `Conflicting interpretations of pathogenicity` (treated as uncertain) and compound values such as `Pathogenic/Likely pathogenic` (the more severe term wins) are also mapped. Rows with no recognizable term are skipped silently.
 
 **Example:**
 
@@ -124,7 +130,7 @@ Combined Annotation Dependent Depletion scores. Phred-scaled scores where higher
 **Example:**
 
 ```tsv
-chrom    pos      ref    alt    score
+#chrom   pos      ref    alt    score
 chr1     12345    A      G      28.5
 chr1     54321    C      T      15.2
 chr2     99999    G      A      35.0
@@ -157,7 +163,7 @@ Rare Exome Variant Ensemble Learner. An ensemble score for missense variants.
 **Example:**
 
 ```tsv
-chrom    pos          ref    alt    score
+#chrom   pos          ref    alt    score
 chr1     12345        A      G      0.85
 chr1     54321        C      T      0.12
 chr7     117559590    A      G      0.95
@@ -190,7 +196,7 @@ Deep-learning splicing impact predictions. Scores represent the maximum delta sc
 **Example:**
 
 ```tsv
-chrom    pos          ref    alt    score
+#chrom   pos          ref    alt    score
 chr1     12345        A      G      0.85
 chr1     54321        C      T      0.02
 chr7     117559590    A      G      0.15
@@ -204,7 +210,8 @@ chr7     117559590    A      G      0.15
 
 - Score > 0.8: high splicing impact (triggers PVS1 for splice-site variants)
 - Score > 0.5: moderate splicing impact (triggers PP3 for splice-adjacent variants)
-- Score > 0.2: suggests possible splicing effect
+- Score > 0.2: used only as a cut-off in clinical report narrative text; it triggers no ACMG tag
+- Score < 0.1: supports BP7
 - Scores outside [0.0, 1.0] are rejected with a warning and treated as unavailable
 
 ## Chromosome naming
