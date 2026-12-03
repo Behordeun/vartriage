@@ -40,8 +40,8 @@ vartriage bundle download --bundle revel --no-progress
 
 Options:
 
-- `--bundle NAME` - bundle to download (required unless `--all` is given). `--bundle gnomad-sv` exits with code 1 before downloading anything, because its transform type is unknown; add `--no-transform` to fetch the raw file
-- `--all` - download every bundle available for the build, skipping those already installed, using `download_concurrency` parallel downloads. `--dest` and the other options apply as for a single bundle. `gnomad-sv` has no working transform, so without `--no-transform` the run prints "Skipping 'gnomad-sv': Unknown transform type: sv_vcf_to_bed ...", installs the other bundles and exits with code 1. With `--no-transform` it also fetches the raw gnomAD-SV VCF, which is not usable as a reference
+- `--bundle NAME` - bundle to download (required unless `--all` is given). `--bundle gnomad-sv` downloads the gnomAD-SV sites VCF (about 1 GB) and converts it to the BED that `vartriage sv --gnomad-sv` reads (see Structural Variants)
+- `--all` - download every bundle available for the build, skipping those already installed, using `download_concurrency` parallel downloads. `--dest` and the other options apply as for a single bundle. `gnomad-sv` is included and converted to a BED like the others.
 - `--build BUILD` - genome build, default from config (grch38)
 - `--dest DIR` - custom storage directory, given as a path relative to the configured storage root (absolute paths and paths that escape the root are rejected with exit code 1)
 - `--no-transform` - download raw file only, skip TSV conversion

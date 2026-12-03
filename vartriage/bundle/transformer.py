@@ -527,6 +527,57 @@ class SpliceAIExtractor:
             return None
 
 
+class SvVcfToBedTransformer:
+    """Reduce a gnomAD-SV sites VCF to the BED that ``--gnomad-sv`` reads.
+
+    Writes ``chrom, start, end, sv_type, af`` (tab-separated, header line
+    starting with ``#``). Only intra-chromosomal records with a numeric
+    ``AF`` are kept: breakends (``BND``, ``CTX``) and records whose ``CHR2``
+    differs from the contig have no single interval, and records without
+    ``AF`` carry no frequency to match against.
+    """
+
+    _SKIPPED_TYPES = frozenset({"BND", "CTX"})
+
+    def transform(self, source: Path, dest: Path, _build: str) -> TransformResult:
+        """Stream the VCF (plain or gzip) and write the BED."""
+        source = _validate_source_path(source)
+        dest = safe_write_path(dest, "Transform output")
+        opener = gzip.open if source.suffix == ".gz" else open
+        rows = 0
+        with (
+            opener(source, "rt", encoding="utf-8") as vcf,
+            open(dest, "w", encoding="utf-8") as out,
+        ):
+            out.write("#chrom\tstart\tend\tsv_type\taf\n")
+            for line in vcf:
+                row = self._row(line)
+                if row is not None:
+                    out.write(row)
+                    rows += 1
+        return TransformResult(output_path=dest, rows_written=rows, source_path=source)
+
+    def _row(self, line: str) -> str | None:
+        if line.startswith("#") or not line.strip():
+            return None
+        fields = line.rstrip("\r\n").split("\t")
+        if len(fields) < 8:
+            return None
+        info = dict(kv.split("=", 1) for kv in fields[7].split(";") if "=" in kv)
+        sv_type = info.get("SVTYPE", "")
+        if not sv_type or sv_type in self._SKIPPED_TYPES:
+            return None
+        if info.get("CHR2", fields[0]) != fields[0]:
+            return None
+        try:
+            end = int(info["END"])
+            af = float(info["AF"].split(",")[0])
+            start = int(fields[1])
+        except (KeyError, ValueError):
+            return None
+        return f"{fields[0]}\t{start}\t{end}\t{sv_type}\t{af}\n"
+
+
 class PassthroughTransformer:
     """No transformation needed - copy or decompress only.
 
@@ -558,6 +609,7 @@ TRANSFORM_REGISTRY: dict[str, type] = {
     "vcf_to_tsv": VcfToTsvTransformer,
     "csv_to_tsv": CsvToTsvTransformer,
     "spliceai_vcf": SpliceAIExtractor,
+    "sv_vcf_to_bed": SvVcfToBedTransformer,
     "none": PassthroughTransformer,
 }
 
