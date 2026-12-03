@@ -49,13 +49,13 @@ vartriage sv [OPTIONS]
 | `--gnomad-sv` | None | gnomAD-SV BED (chrom, start, end, type, af) |
 | `--pathogenic-regions` | None | Known pathogenic CNV regions BED |
 | `--benign-regions` | None | Known benign CNV regions BED |
-| `--min-sv-size` | 50 | Minimum SV size (bp) |
-| `--max-sv-size` | 0 | Maximum SV size (0 = no limit) |
-| `--sv-types` | all | Comma-separated: DEL,DUP,INV,INS,BND,CNV (an unknown type, or a value that names no types, exits with code 2) |
+| `--min-sv-size` | 50 | Minimum SV size (bp), 1 to 10,000,000 |
+| `--max-sv-size` | 0 | Maximum SV size (0 = no limit); must be >= `--min-sv-size` when set |
+| `--sv-types` | all | Comma-separated: DEL,DUP,INV,INS,BND,CNV (an unknown type, or an empty value or one such as `,` that names no types, exits with code 2; matching is case-insensitive) |
 | `--max-af` | 0.01 | Maximum population frequency |
 | `--min-quality` | 20.0 | Minimum QUAL threshold |
 | `--reciprocal-overlap` | 0.5 | Minimum reciprocal overlap for frequency match |
-| `--whole-gene-threshold` | 0.8 | Fraction to classify as whole-gene event |
+| `--whole-gene-threshold` | 0.8 | Fraction to classify as whole-gene event, 0.5 to 1.0 |
 | `--include-benign` | false | Include Benign/Likely_Benign in output |
 
 ### Combined SNV + SV analysis
@@ -68,7 +68,7 @@ vartriage --vcf snv.vcf.gz --sv-vcf sv_calls.vcf.gz \
   --gnomad gnomad.tsv
 ```
 
-This runs the standard SNV pipeline and the SV triage pipeline, producing two output files: `report.json` (SNVs) and `report_sv.json` (SVs).
+This runs the standard SNV pipeline and the SV triage pipeline, producing two output files: `report.json` (SNVs) and `report_sv.json` (SVs). In this mode the SV pass uses only `--gene-annotation`; the dosage, gnomAD-SV, region and size/type/frequency options are not available and defaults apply. Use `vartriage sv` when you need them. For the clinical output formats the SV file is written as CSV.
 
 ## Reference data
 
@@ -93,11 +93,7 @@ python scripts/download_clingen_dosage.py --output vartriage/data/clingen_dosage
 
 Tab-separated BED format: `chrom`, `start`, `end`, `sv_type`, `allele_frequency`
 
-Available as a bundle:
-
-```bash
-vartriage bundle download --bundle gnomad-sv
-```
+The registry lists a `gnomad-sv` bundle (gnomAD-SV v4.1, ~1 GB), but its transform type has no implementation in the current release, so `vartriage bundle download --bundle gnomad-sv` exits with code 1 and the message "Unknown transform type: sv_vcf_to_bed" before downloading anything (`bundle download --all` skips it and exits 1 after installing the rest). With `--no-transform` it fetches only the raw gnomAD-SV VCF, which `--gnomad-sv` cannot read. Build the BED/TSV yourself from the gnomAD-SV release.
 
 ### Pathogenic/benign region BED files
 
@@ -117,7 +113,8 @@ The classifier implements the ACMG/ClinGen Technical Standards (Riggs et al. 202
 **Section 2** - Overlap with established regions
 
 - 2A: Complete overlap with pathogenic region
-- 2B-2C: Partial overlap
+- 2B: Partial overlap with a pathogenic region
+- 2C: Overlap, with the SV smaller than the pathogenic region
 - 2D-2F: Benign region overlap
 
 **Section 3** - Gene-level evaluation (losses)
@@ -134,13 +131,13 @@ The classifier implements the ACMG/ClinGen Technical Standards (Riggs et al. 202
 
 Evidence points accumulate and map to classification. The thresholds are calibrated to the additive strength of the evidence lines the classifier accumulates, where a strong line contributes about 0.45, a moderate line about 0.25, and a supporting line about 0.10:
 
-- >= 0.99: Pathogenic
-- 0.90 - 0.98: Likely Pathogenic
-- -0.89 to 0.89: VUS
-- -0.98 to -0.90: Likely Benign
-- <= -0.99: Benign
+- >= 0.90: Pathogenic
+- 0.45 or more and below 0.90: Likely Pathogenic
+- above -0.45 and below 0.45: VUS
+- above -0.90 and up to -0.45: Likely Benign
+- <= -0.90: Benign
 
-The benign side is symmetric with the pathogenic side, so every tier is reachable from the evidence the pipeline accumulates. A gnomAD-SV population frequency at or above 5 percent is a strong benign line on its own: it reaches Likely Benign without other evidence, and reaches Benign when combined with a benign-region overlap. An SV with no gnomAD-SV frequency match scores neutral for the frequency component, and a gene overlap with no ClinGen dosage record scores neutral for the dosage component; absence of a lookup result is treated as absence of evidence, not as evidence in either direction.
+The benign side is symmetric with the pathogenic side, so every tier is reachable from the evidence the pipeline accumulates. Population frequency adds negative evidence: 0.1% to under 0.5% gives -0.15, 0.5% to under 1% gives -0.30, 1% to under 5% gives -0.60, and 5% or more gives -0.90, which is Benign on its own. Such SVs are normally removed earlier by `--max-af` (default 0.01), and Benign and Likely Benign results are written only with `--include-benign`. An SV with no gnomAD-SV frequency match scores neutral for the frequency component, and a gene overlap with no ClinGen dosage record scores neutral for the dosage component; absence of a lookup result is treated as absence of evidence, not as evidence in either direction.
 
 ## Python API
 
@@ -170,28 +167,25 @@ output = pipeline.run()
 ```python
 from vartriage.structural import SVParser, SVAnnotator, SVScorer, SVClassifier
 
-# Parse
-with SVParser(Path("sv_calls.vcf.gz"), min_size=50) as parser:
-    for sv in parser:
-        print(sv.chrom, sv.start, sv.end, sv.sv_type.value)
+from pathlib import Path
 
-# Annotate
 annotator = SVAnnotator(
     gene_annotation_path=Path("gencode.v46.gtf"),
     dosage_sensitivity_path=Path("clingen_dosage.tsv"),
 )
-annotated_stream = annotator.annotate(iter(parser))
-
-# Score
 scorer = SVScorer(max_allele_frequency=0.01)
-scored_stream = scorer.score(annotated_stream)
-
-# Classify
 classifier = SVClassifier(
     pathogenic_regions=[("chr22", 18916842, 21465659)],
 )
-for classified in classifier.classify(scored_stream):
-    print(classified.classification.value, classified.syndrome_name)
+
+# The parser is a one-shot stream: build the whole chain inside the with block
+with SVParser(Path("sv_calls.vcf.gz"), min_size=50) as parser:
+    annotated_stream = annotator.annotate(iter(parser))
+    scored_stream = scorer.score(annotated_stream)
+    for classified in classifier.classify(scored_stream):
+        sv = classified.scored.annotated.sv
+        print(sv.chrom, sv.start, sv.end, sv.sv_type.value)
+        print(classified.classification.value, classified.syndrome_name)
 ```
 
 ## Output format
@@ -201,7 +195,7 @@ for classified in classifier.classify(scored_stream):
 ```json
 {
   "pipeline": "structural_variant_triage",
-  "version": "0.13.0",
+  "version": "1.4.1",
   "total_variants": 3,
   "variants": [
     {
@@ -231,7 +225,7 @@ Flat format with columns: chrom, start, end, sv_type, length, consequence, class
 
 ## Supported SV callers
 
-The parser handles caller-specific INFO field conventions:
+The parser tries the same INFO fields for every caller; there is no per-caller logic. The table shows which caller conventions each field covers:
 
 | Caller | SVTYPE | END field | Length field | Copy number | Mate ID |
 | -------- | -------- | ----------- | ------------- | ------------- | --------- |
@@ -241,4 +235,4 @@ The parser handles caller-specific INFO field conventions:
 | GRIDSS | SVTYPE | END, END2 | SVLEN | - | PARID |
 | LUMPY | SVTYPE | END | SVLEN | - | MATEID |
 
-All standard VCF 4.3 SV fields are supported. The parser auto-detects the available fields and resolves coordinates accordingly.
+All standard VCF 4.3 SV fields are supported. The parser auto-detects the available fields and resolves coordinates accordingly. Beyond the columns above it also reads `EVENT` (Manta BND grouping) and `CHR2_POS` (some LUMPY versions).

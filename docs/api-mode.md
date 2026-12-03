@@ -8,7 +8,7 @@ Query remote services (Ensembl VEP, ClinVar, CADD, SpliceAI) instead of maintain
 pip install vartriage[api]
 ```
 
-This pulls in `httpx` for HTTP/2 connections with connection pooling.
+This pulls in `httpx` (HTTP/1.1 with connection pooling).
 
 ## Quick Start
 
@@ -23,6 +23,8 @@ vartriage --vcf panel.vcf --output results.json --mode api --api-key YOUR_KEY
 vartriage --vcf panel.vcf --output results.json --mode hybrid --gnomad local_gnomad.tsv
 ```
 
+Runs with more than 1,000 variants ask for confirmation first. Pass `--no-confirm` to skip the prompt.
+
 ## Modes
 
 | Mode | Behavior |
@@ -36,14 +38,15 @@ vartriage --vcf panel.vcf --output results.json --mode hybrid --gnomad local_gno
 | Service | Data | Rate Limit |
 | --------- | ------ | ------------ |
 | Ensembl VEP | Consequence, gene name, gnomAD frequency, CADD (plugin) | 15 req/sec, 55K/day |
-| gnomAD GraphQL | Per-population allele frequencies (7 ancestry groups) | ~10 req/sec |
-| ClinVar E-utilities | Clinical significance, review status | 10 req/sec (with API key) |
+| ClinVar E-utilities | Clinical significance, review status | 10 req/sec default; NCBI allows only 3 req/sec without an API key, so set `clinvar_rate_limit = 3` when running without one |
 | CADD API | Phred score (fallback when VEP plugin has no data) | 2 req/sec |
 | SpliceAI Lookup | Delta scores for splice-relevant variants | 5 req/min |
 
 ## gnomAD API Client (v0.14.0+)
 
 Queries the gnomAD GraphQL endpoint directly for per-population allele frequencies. More reliable than VEP's colocated_variants field, which doesn't always return frequency data.
+
+This is a standalone library class. `--mode api` and `--mode hybrid` do not call it: the pipeline takes allele frequency from the VEP response.
 
 ```python
 from pathlib import Path
@@ -99,21 +102,15 @@ vartriage --vcf panel.vcf --output results.json --mode api --revel-scores revel_
 
 All API responses are cached locally in SQLite at `~/.vartriage/api_cache.db`. Cached variants skip the network entirely on subsequent runs.
 
-Default TTL: 7 days for VEP/CADD/SpliceAI, 30 days for ClinVar.
+Default TTL: 7 days for VEP/CADD/SpliceAI (set by `cache_ttl_days`), 30 days for ClinVar (fixed).
 
 ### Cache Management
 
-```bash
-# Show cache statistics
-vartriage api cache stats
-
-# Clear all cached responses
-vartriage api cache clear
-```
+There is no cache sub-command. To clear the cache, stop any running vartriage processes and then delete `~/.vartriage/api_cache.db`. A process that already has the cache open keeps reading the old file.
 
 ### Pinned Cache (Clinical Reproducibility)
 
-Set `cache_ttl_days = -1` in config to disable expiry. Cached responses persist indefinitely, producing bit-identical results across runs.
+Set `cache_ttl_days = -1` in config to disable expiry for VEP, CADD and SpliceAI responses, which then persist indefinitely. ClinVar responses always expire after 30 days, even in pinned mode, so pinned runs are not guaranteed to be bit-identical when ClinVar is queried.
 
 ```toml
 # ~/.vartriage/config.toml
@@ -130,22 +127,22 @@ Settings load from (highest priority wins):
 3. TOML config file (`~/.vartriage/config.toml`)
 4. Built-in defaults
 
+The proxy is the exception: a `[api.proxy] url` in the TOML file takes precedence over `HTTPS_PROXY` and `HTTP_PROXY`. `--mode` and `--genome-build` always come from the command line (defaults `local` and `grch38`), so `mode` and `genome_build` in the TOML file have no effect when running `vartriage`.
 ### TOML Configuration
 
 ```toml
 # ~/.vartriage/config.toml
 [api]
-mode = "api"
-genome_build = "grch38"
 ncbi_api_key = ""
 cache_ttl_days = 7
 vep_batch_size = 200
 
+# requests per second
 [api.rate_limits]
-vep_requests_per_second = 15
-clinvar_requests_per_second = 10
-cadd_requests_per_second = 2
-spliceai_requests_per_minute = 5
+vep_rate_limit = 15
+clinvar_rate_limit = 10
+cadd_rate_limit = 2
+spliceai_rate_limit = 0.08  # 5 requests per minute
 
 [api.timeouts]
 connect_seconds = 10
@@ -159,7 +156,7 @@ url = "http://proxy.hospital.internal:8080"
 
 | Variable | Purpose |
 | ---------- | --------- |
-| `NCBI_API_KEY` | ClinVar rate limit upgrade (3 req/sec to 10 req/sec) |
+| `NCBI_API_KEY` | NCBI API key. NCBI allows 10 req/sec with a key and 3 without; the default `clinvar_rate_limit` is 10 either way, so set it to 3 when running without a key |
 | `HTTPS_PROXY` | HTTP proxy for outbound connections |
 | `HTTP_PROXY` | Fallback proxy (HTTPS_PROXY takes priority) |
 
@@ -175,15 +172,17 @@ url = "http://proxy.hospital.internal:8080"
 API mode is 20-130x slower than local mode. For whole-exome or whole-genome scale, use local mode with the bundle downloader:
 
 ```bash
-vartriage bundle download --bundle all
+vartriage bundle download --all
 vartriage --vcf wgs.vcf --output results.json --use-bundles
 ```
+
+`bundle download --all` currently skips the `gnomad-sv` bundle (no working transform) and exits with code 1 after installing the others; see [Score Bundles](bundles.md).
 
 ## Error Handling
 
 - **Rate limiting**: the client respects each service's limits automatically and waits when throttled.
 - **Circuit breaker**: after 5 consecutive failures to a service, that source is skipped for 60 seconds. Remaining sources continue.
-- **Retry**: transient errors (5xx, timeouts) are retried 3 times with exponential backoff (1s, 2s, 4s).
+- **Retry**: transient errors (5xx, timeouts) are attempted up to 3 times in total, with 1s, 2s and 4s waits after each failed attempt.
 - **Graceful degradation**: if a service is unreachable, variants are annotated with available sources. Missing sources appear in the clinical report limitations section.
 
 ## Output Differences vs Local Mode
@@ -195,7 +194,7 @@ API mode uses Ensembl VEP for consequence calling, which is more granular than t
 - Allele frequencies match >99% (same gnomAD source, possible version skew)
 - ClinVar assertions match >99% (live query vs monthly snapshot)
 
-These differences mean API mode is generally **more accurate** for consequence calling. For validation studies comparing modes, use `--strict-concordance` in hybrid mode to log per-variant differences.
+These differences mean API mode is generally **more accurate** for consequence calling.
 
 ## Genome Build Support
 

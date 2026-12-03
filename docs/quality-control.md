@@ -35,7 +35,7 @@ vartriage --vcf sample.vcf.gz --output results.json \
 | Ins/Del ratio | Insertions over deletions | Extreme deviation flags systematic caller bias |
 | Per-chromosome counts | Variant count per contig | Reported for downstream density inspection |
 
-Het/Hom is only computed when a sample is available. Pass `--sample` for multi-sample VCFs; a single-sample VCF is detected automatically. When a VCF has no indels or no genotype calls, the affected ratio is reported but not counted against the verdict.
+Het/Hom is only computed when a sample is available. Pass `--sample` for multi-sample VCFs; a single-sample VCF is detected automatically. When a VCF has no indels, or the sample has no genotype calls, the affected ratio is reported and flagged WARN, which can raise the overall verdict to WARN.
 
 ## Thresholds
 
@@ -58,7 +58,7 @@ vartriage qc --vcf sample.vcf.gz --sample S1 --assay-type wes \
   --expected-titv 1.9,2.3 --expected-het-hom 1.2,2.5
 ```
 
-Or from a TOML config under `~/.vartriage/config.toml`:
+Or, for the full pipeline only, from a TOML config under `~/.vartriage/config.toml`:
 
 ```toml
 [qc]
@@ -66,7 +66,7 @@ expected_titv = [1.9, 2.3]
 expected_het_hom = [1.2, 2.5]
 ```
 
-CLI values take precedence over TOML values.
+CLI values take precedence over TOML values. The standalone `vartriage qc` command does not read config.toml.
 
 ## Verdicts
 
@@ -156,9 +156,11 @@ if report.overall_status is QCStatus.FAIL:
     ...  # handle the failing sample
 ```
 
-Run QC as part of a pipeline by setting the `qc` field on `PipelineConfig`:
+Run QC as part of a pipeline by setting the `qc` field on `PipelineConfig`. The CLI enables QC by default, but `PipelineConfig.qc` defaults to `None`, so Python runs skip QC unless you set it. With `strict=True`, a FAIL raises `SystemExit(3)` from `run()`, so catch `SystemExit` if you need to handle it:
 
 ```python
+from pathlib import Path
+
 from vartriage.models.config import PipelineConfig
 from vartriage.pipeline import Pipeline
 from vartriage.qc.config import QCConfig
