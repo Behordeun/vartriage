@@ -96,3 +96,22 @@ def test_cli_flag_parses(argv_extra: list[str], expected: bool) -> None:
         ["--vcf", "in.vcf", "--output", "out.json", *argv_extra]
     )
     assert args.secondary_findings is expected
+
+
+def test_gene_on_both_the_panel_and_the_sf_list_is_kept_and_flagged(
+    tmp_path: Path,
+) -> None:
+    # The mark means "this gene is on the ACMG SF list", whatever the reason
+    # the variant survived the panel filter.
+    gene_file = tmp_path / "genes.txt"
+    gene_file.write_text("BRCA2\n")
+    config = PipelineConfig(
+        vcf_path=tmp_path / "in.vcf",
+        output_path=tmp_path / "out.json",
+        gene_filter=GeneFilterConfig(gene_list_path=gene_file),
+        secondary_findings=True,
+    )
+    pipeline = object.__new__(Pipeline)
+    pipeline._config = config  # type: ignore[attr-defined]
+    out = _run(pipeline, ["BRCA2", "EGFR"])
+    assert [(v.gene_name, v.secondary_finding) for v in out] == [("BRCA2", True)]
