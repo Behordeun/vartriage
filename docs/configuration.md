@@ -297,7 +297,7 @@ Gene-disease linkage knowledge base configuration. Enables OMIM disease associat
 | `hpo_terms` | `frozenset[str]` | `frozenset()` | Patient HPO terms for phenotype boosting (HP:NNNNNNN format) |
 | `inheritance_mode` | `str \| None` | `None` | Filter to genes matching mode: AD, AR, XL, XLD, XLR, MT |
 | `flag_actionable` | `bool` | `False` | Add `is_actionable` to each variant without filtering |
-| `filter_actionable` | `bool` | `False` | Keep only variants in ClinGen medically actionable genes |
+| `filter_actionable` | `bool` | `False` | Drop variants in genes that are not ClinGen medically actionable. Variants with no gene (intergenic) pass through |
 
 ```python
 from vartriage.knowledge.config import KnowledgeBaseConfig
@@ -352,7 +352,7 @@ Remote tabix scoring configuration. Queries CADD and gnomAD scores from public H
 | ------- | ------ | --------- | ------- |
 | `cadd_remote_url` | `str \| None` | `None` | URL or named preset (e.g., `cadd-v1.7-grch38`) |
 | `gnomad_remote_url` | `str \| None` | `None` | URL or named preset. Supports `{chrom}` placeholder. |
-| `gnomad_genomes_remote_url` | `str \| None` | `None` | URL or named preset for the gnomAD genomes source |
+| `gnomad_genomes_remote_url` | `str \| None` | `None` | Fallback URL or named preset for gnomAD genomes, used for variants not found in exomes. Only takes effect together with `gnomad_remote_url`; set alone it produces no remote frequency lookups |
 | `cache_ttl_days` | `int` | `30` | Days until cache expiry. -1 = pinned |
 | `cache_path` | `Path` | `~/.vartriage/remote_cache.db` | SQLite score cache location |
 | `connect_timeout` | `float` | `10.0` | TCP connect timeout (seconds) |

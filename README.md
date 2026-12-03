@@ -625,7 +625,7 @@ Constructed automatically when `--output-format` is a `clinical-*` value. Requir
 | hpo_terms        | frozenset[str]  | empty    | Patient HPO terms (HP:NNNNNNN format)                   |
 | inheritance_mode | str \| None     | None     | Filter: AD, AR, XL, XLD, XLR, MT                        |
 | flag_actionable  | bool            | False    | Add `is_actionable` to output without filtering         |
-| filter_actionable | bool           | False    | Keep only variants in ClinGen actionable genes          |
+| filter_actionable | bool           | False    | Drop variants in non-actionable genes; intergenic variants pass through |
 
 Any non-default field activates the gene-disease linkage pipeline stage.
 
