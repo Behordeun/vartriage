@@ -121,7 +121,7 @@ vartriage/
 │   ├── __init__.py          # Public exports
 │   ├── frequency.py         # HelixMTdb population frequencies
 │   ├── gene_map.py          # Mitochondrial gene map (37 genes + D-loop)
-│   ├── maternal.py          # Trio maternal inheritance check (not called by the mtDNA pipeline)
+│   ├── maternal.py          # Trio maternal inheritance check (run when a trio is given)
 │   ├── mitomap.py           # MITOMAP pathogenic mutation lookup
 │   ├── pipeline.py          # mtDNA sub-pipeline
 │   ├── report.py            # Output serialization for mtDNA variants

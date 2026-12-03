@@ -205,7 +205,7 @@ translation and correctly calls synonymous, missense, and nonsense.
 
 ## 9. ACMG Secondary Findings screening (v0.10.0)
 
-`SecondaryFindingsFilter` is a standalone class and is not applied by the `vartriage` command. The `--secondary-findings` option is accepted but currently has no effect, so no secondary-findings screening happens on a CLI run. To screen against the bundled ACMG SF v3.2 gene list, use the class on annotated variants in Python:
+With `--secondary-findings`, variants in the bundled ACMG SF v3.2 gene list are kept even when `--gene-list` would exclude them, and are marked `"secondary_finding": true` in JSON output. The mark is not shown in CSV, VCF or clinical reports. To screen in Python instead, use the class on annotated variants:
 
 ```python
 from vartriage.filter.secondary_findings import SecondaryFindingsFilter
