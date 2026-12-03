@@ -13,7 +13,7 @@ Stages in brackets are optional. They activate based on configuration:
 - `InheritanceFilter` activates with `--proband/--mother/--father`
 - `RegionFilter` activates with `--regions`
 - `GeneFilter` activates with `--gene-list`
-- `SecondaryFindingsFilter` is not part of the pipeline (see Secondary Findings Screening below)
+- `SecondaryFindingsFilter` activates with `--secondary-findings`
 - `GeneKnowledgeAnnotator` activates with `--knowledge-dir` or when bundled knowledge data is present
 - `PhenotypeBoost` activates with `--hpo-terms`
 
@@ -242,25 +242,25 @@ Restricts the annotated variant stream to only those variants whose gene symbol 
 
 **Configuration:** `GeneFilterConfig(gene_list_path=Path("my_panel.txt"))`
 
-## Secondary Findings Screening (standalone class, not wired into the pipeline)
+## Secondary Findings Screening (`--secondary-findings`)
 
 **Class:** `SecondaryFindingsFilter`
 
-Flags variants in the 71 ACMG Secondary Findings (SF v3.2) medically actionable genes, regardless of whether they pass the primary gene panel filter. `SecondaryFindingsFilter` is a standalone class and is not part of `Pipeline.run`. The `--secondary-findings` option is accepted by the CLI, but nothing in the pipeline reads it, so it currently has no effect. Use the class directly in Python.
+Marks variants in the 71 ACMG Secondary Findings (SF v3.2) medically actionable genes. It is off by default and runs only when `--secondary-findings` (or `PipelineConfig(secondary_findings=True)`) is set, right after the gene list filter.
 
 **Input:** Iterator of `AnnotatedVariant`.
 
-**Output:** Iterator of `AnnotatedVariant` (unchanged, but flagged variants are tracked internally).
+**Output:** Iterator of `AnnotatedVariant`, with `secondary_finding=True` set on variants in SF genes.
 
 **Behavior:**
 
 - Loads the built-in gene list from `vartriage/data/acmg_sf_v3.2.txt` (shipped as package data)
-- Checks each variant's `gene_name` against the 71-gene set
-- Does not remove any variants from the stream
-- `is_secondary_finding(gene_name)` method for point queries
-- `split_stream()` method separates the variant stream into primary and secondary finding subsets
-
-Clinical reports do not currently include a secondary findings section.
+- With `--gene-list`, variants in SF genes are kept even when the gene is not on the list; all other variants outside the list are still dropped
+- Without `--gene-list`, nothing is dropped and SF-gene variants are only marked
+- JSON output adds `"secondary_finding": true` to those records. The key is absent for every other record
+- CSV, VCF and clinical reports do not show the mark, and clinical reports have no secondary findings section
+- `run_to_classification` (used by cohort analysis) applies the same stage when the config enables it; the cohort CLI does not
+- `is_secondary_finding(gene_name)` and `split_stream()` remain available for direct use in Python
 
 ## Prioritization
 
