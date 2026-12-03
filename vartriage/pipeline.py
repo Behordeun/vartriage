@@ -456,6 +456,18 @@ class Pipeline:
 
         results = self._mito_pipeline_instance.run(iter(mito_variants))
         logger.info("Mitochondrial pipeline: %d variants classified", len(results))
+        trio = self._config.inheritance
+        if trio is not None:
+            from dataclasses import replace
+
+            from vartriage.mito.maternal import annotate_maternal_inheritance
+
+            results = [
+                replace(classified, maternal_inheritance=check)
+                for classified, check in annotate_maternal_inheritance(
+                    results, trio.proband, trio.mother, trio.father
+                )
+            ]
         return results
 
     def run_to_classification(

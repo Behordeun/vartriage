@@ -6,7 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.1, below._
+### Fixed
+
+- **Mitochondrial maternal inheritance check is now run**: `vartriage/mito/maternal.py` existed but nothing called it, so `--proband`, `--mother` and `--father` had no effect on chrM variants. With a trio, each chrM variant the proband carries now gets a `maternal_status` (`maternal`, `de_novo`, `paternal_unexpected` or `unknown`) and `maternal_note` in the JSON `mitochondrial_findings`, and a `maternal_status` column in the CSV mitochondrial section. Clinical reports do not show it. `MitoClassifiedVariant` gains an optional `maternal_inheritance` field.
 
 ## [1.4.1] - 2026-12-03
 
