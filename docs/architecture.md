@@ -26,6 +26,7 @@ vartriage/
 │   ├── engine.py            # Orchestrator with backend auto-detection
 │   ├── consequence.py       # Pure-Python interval tree consequence lookup
 │   ├── consequence_pyranges.py  # PyRanges backend (vectorized batch join)
+│   ├── consequence_refine.py # Refines SNV consequence from the resolved codon
 │   ├── codon_resolver.py   # FASTA-backed codon extraction + translation (v0.8.0)
 │   ├── transcript_index.py # Per-transcript CDS exon map from GTF (v0.8.0)
 │   ├── frequency.py         # Dict-based gnomAD lookup
@@ -41,9 +42,11 @@ vartriage/
 │   └── scoring.py           # Score normalization + composite + prioritization_score
 ├── classification/
 │   ├── acmg.py              # Evidence tag assignment (pathogenic + benign criteria)
-│   └── combining.py         # SVI point-system combining (all 5 tiers, Tavtigian 2018/2020)
+│   ├── points.py            # SVI point values and tier ladder (Tavtigian 2018/2020)
+│   └── combining.py         # Thin wrapper over points.py + has_conflicting_evidence flag
 ├── cohort/                  # Multi-sample cohort analysis (v0.11.0)
 │   ├── __init__.py          # Public exports
+│   ├── runner.py            # Cohort orchestration and manifest parsing
 │   ├── aggregator.py        # Cross-sample variant merging by coordinate
 │   ├── statistics.py        # Gene burden + recurrence stats
 │   ├── report.py            # JSON/CSV cohort report writer
@@ -98,6 +101,8 @@ vartriage/
 │   ├── constraint.py        # gnomAD constraint metrics (pLI, LOEUF, mis_z)
 │   ├── actionability.py     # ClinGen actionability curations
 │   ├── registry.py          # GeneKnowledgeRegistry: flyweight-cached composite lookup
+│   ├── lof_mechanism.py     # ClinGen LoF-mechanism gene set
+│   ├── _validation.py       # Header validation shared by the TSV loaders
 │   ├── annotator.py         # GeneKnowledgeAnnotator pipeline stage
 │   ├── config.py            # KnowledgeBaseConfig dataclass
 │   └── models.py            # GeneContext dataclass
@@ -114,16 +119,20 @@ vartriage/
 │   └── models.py            # StructuralVariant, AnnotatedSV, ScoredSV, ClassifiedSV, enums
 ├── mito/                    # Mitochondrial variant analysis (v0.15.0)
 │   ├── __init__.py          # Public exports
-│   ├── detector.py          # chrM/MT auto-detection from VCF contigs
+│   ├── frequency.py         # HelixMTdb population frequencies
+│   ├── gene_map.py          # Mitochondrial gene map (37 genes + D-loop)
+│   ├── maternal.py          # Trio maternal inheritance check (not called by the mtDNA pipeline)
+│   ├── mitomap.py           # MITOMAP pathogenic mutation lookup
+│   ├── pipeline.py          # mtDNA sub-pipeline
+│   ├── report.py            # Output serialization for mtDNA variants
 │   ├── genetic_code.py      # Vertebrate mitochondrial genetic code
 │   ├── heteroplasmy.py      # Heteroplasmy quantification from AD/AF fields
-│   ├── annotator.py         # MITOMAP + HelixMTdb annotation
 │   ├── classifier.py        # mtDNA-specific classification (not nuclear ACMG)
-│   ├── config.py            # MitoConfig frozen dataclass
-│   └── models.py            # MitoVariant, MitoAnnotatedVariant dataclasses
+│   └── config.py            # MitoConfig frozen dataclass
 ├── remote/                  # Remote tabix scoring (v0.16.0)
 │   ├── __init__.py          # Public exports
-│   ├── client.py            # HTTP byte-range tabix client
+│   ├── cadd.py              # RemoteTabixCADD (HTTP byte-range tabix)
+│   ├── gnomad.py            # RemoteTabixGnomAD (HTTP byte-range tabix)
 │   ├── presets.py           # Named presets (cadd, gnomAD exomes + genomes v4.1.1)
 │   ├── cache.py             # SQLite score cache with TTL
 │   ├── circuit_breaker.py   # Network failure protection
@@ -144,11 +153,14 @@ vartriage/
 │   ├── cohort.py            # CohortConfig, CohortVariant, GeneBurden, CohortSummary
 │   └── warnings.py          # MissingDataWarning
 ├── data/
-│   ├── acmg_sf_v3.2.txt    # 71-gene ACMG Secondary Findings list (v0.10.0)
+│   ├── acmg_sf_v3.2.txt    # ACMG Secondary Findings gene list (v0.10.0)
+│   ├── lof_mechanism_genes.tsv # ClinGen LoF-mechanism gene set (PVS1 gate)
+│   ├── clingen_dosage.tsv   # ClinGen dosage sensitivity
+│   ├── clingen_{benign,pathogenic}_regions.bed # ClinGen region sets
 │   ├── knowledge/           # Bundled gene-disease linkage TSV files (v0.12.0)
 │   │   ├── omim_gene_disease.tsv
 │   │   ├── clingen_validity.tsv
-│   │   ├── hpo_gene_phenotype.tsv
+│   │   ├── hpo_gene_annotations.tsv
 │   │   ├── gnomad_constraint.tsv
 │   │   └── clingen_actionability.tsv
 │   └── mito/                # Bundled mtDNA reference data (v0.15.0)
@@ -171,7 +183,7 @@ vartriage/
 The pipeline supports several optional filtering stages activated by configuration:
 
 ```text
-[QCPreflight] → VCFParser → [SampleExtractor] → [InheritanceFilter] → [RegionFilter] → QualityFilter → AnnotationEngine → [GeneFilter] → [SecondaryFindingsFilter] → [GeneKnowledgeAnnotator] → PrioritizationEngine → [PhenotypeBoost] → ACMGClassifier → ReportGenerator
+[QCPreflight] → VCFParser → [SampleExtractor] → [InheritanceFilter] → [RegionFilter] → QualityFilter → AnnotationEngine → [GeneFilter] → [GeneKnowledgeAnnotator] → PrioritizationEngine → [PhenotypeBoost] → ACMGClassifier → ReportGenerator
 ```
 
 Stages in brackets activate conditionally:
@@ -180,7 +192,7 @@ Stages in brackets activate conditionally:
 - **InheritanceFilter** (`--proband/--mother/--father`): classifies variants into Mendelian inheritance patterns (de_novo, dominant, recessive, compound_het, x_linked) based on trio genotypes. Mutually exclusive with SampleExtractor.
 - **RegionFilter** (`--regions`): restricts to variants overlapping BED intervals.
 - **GeneFilter** (`--gene-list`): post-annotation filter keeping only variants in specified genes.
-- **SecondaryFindingsFilter** (`--secondary-findings`): flags variants in ACMG SF v3.2 genes regardless of primary gene panel.
+- **SecondaryFindingsFilter** (not wired into the pipeline): a standalone class that flags variants in ACMG SF v3.2 genes. The `--secondary-findings` CLI option is accepted but not applied by `Pipeline`.
 - **GeneKnowledgeAnnotator** (`--knowledge-dir` or bundled data): enriches variants with OMIM disease associations, ClinGen validity, HPO phenotype terms, gnomAD constraint, and actionability. Filters by inheritance mode and actionability when configured.
 - **PhenotypeBoost** (`--hpo-terms`): applies a multiplicative score boost (1.0-2.0) to variants in genes matching patient HPO phenotype terms.
 
@@ -211,7 +223,7 @@ vartriage/bundle/
 ├── config.py           # TOML config (~/.vartriage/config.toml)
 ├── downloader.py       # HTTP GET with Range resume, exponential backoff, progress bar
 ├── transformer.py      # Post-download conversion (VCF-to-TSV, ClinVar normalize, etc.)
-├── registry.py         # Available bundles: clinvar, gnomad-exomes-chr22, revel, gencode, spliceai
+├── registry.py         # Available bundles: clinvar, gnomad-exomes-chr22, revel, gencode, spliceai, gnomad-sv
 ├── storage.py          # Layout: ~/.vartriage/bundles/{build}/{bundle_name}/
 ├── manifest.py         # Per-bundle tracking (version, checksum, timestamp)
 ├── _checksums.py       # SHA-256 file verification
@@ -318,7 +330,7 @@ To add a new ACMG evidence criterion:
 2. Add its strength to `EVIDENCE_STRENGTH_MAP`.
 3. Add an `_evaluate_*` method to `ACMGClassifier` in `classification/acmg.py`.
 4. Call it from `_assign_tags`.
-5. Update combining rules in `classification/combining.py` if the new strength tier changes thresholds.
+5. Update the point values or tier thresholds in `classification/points.py` if the new strength tier changes them.
 
 ## Cache layer
 
@@ -359,9 +371,9 @@ The dict/polars backends remain the better choice when the file fits in RAM and 
 Two scoring paths coexist:
 
 - **Composite rank** (legacy, v0.1.0): weighted average of normalized CADD and REVEL. When SpliceAI is available (v0.4.0+), weights are 0.5/0.3/0.2 (REVEL/CADD/SpliceAI). Falls back to proportional redistribution when scores are missing.
-- **Prioritization score** (v0.8.0+): literature-validated scoring. Uses REVEL directly for missense (0.7 threshold validated against ClinGen data), SpliceAI for splice-adjacent variants, CADD Phred/99 (capped at 1.0) for non-missense. The recommended ranking method.
+- **Prioritization score** (v0.8.0+): literature-validated scoring. Takes the maximum of the available REVEL, SpliceAI and CADD Phred/99 (capped at 1.0) scores; the variant consequence is not used. The recommended ranking method.
 
-Both are present in output for backward compatibility. `composite_rank` will be removed in v1.0.0.
+Both are present in output for backward compatibility. `composite_rank` is deprecated; no removal version is set.
 
 ## Memory model
 

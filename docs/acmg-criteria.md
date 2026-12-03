@@ -4,7 +4,7 @@ How vartriage evaluates ACMG/AMP 2015 evidence criteria and combines them into a
 
 ## Overview
 
-The `ACMGClassifier` evaluates each scored variant against 15 evidence criteria (8 pathogenic: PVS1, PS1, PM1, PM2, PM4, PM5, PP3, PP5; 7 benign: BA1, BS1, BS2, BP1, BP3, BP4, BP7) and combines them through the ClinGen SVI point system to produce a final classification: Pathogenic, Likely Pathogenic, VUS, Likely Benign, or Benign. PVS1, PP3, PP5, and BP4 fire at multiple strength levels (PVS1 very-strong or strong; PP3 and BP4 supporting or moderate; PP5 supporting or strong) based on ClinGen-calibrated thresholds and, for PVS1, nonsense-mediated-decay geometry and, for PP5, ClinVar review status; these are single criteria with strength modulation, not separate criteria.
+The `ACMGClassifier` evaluates each scored variant against 15 evidence criteria (8 pathogenic: PVS1, PS1, PM1, PM2, PM4, PM5, PP3, PP5; 7 benign: BA1, BS1, BS2, BP1, BP3, BP4, BP7) and combines them through the ClinGen SVI point system to produce a final classification: Pathogenic, Likely Pathogenic, VUS, Likely Benign, or Benign. PVS1, PP3, PP5, and BP4 fire at multiple strength levels (PVS1 very-strong or strong; PP3 supporting, moderate or strong; BP4 supporting or moderate; PP5 supporting or strong) based on ClinGen-calibrated thresholds and, for PVS1, nonsense-mediated-decay geometry and, for PP5, ClinVar review status; these are single criteria with strength modulation, not separate criteria.
 
 When a required data source is unavailable for a criterion, that criterion is skipped and the source is recorded in `missing_data_sources` on the output. This makes the system additive: providing more reference data enables more criteria without changing behavior for the criteria you already have.
 
@@ -67,6 +67,24 @@ Falls back to global allele frequency when per-population data is absent. When a
 
 **Required data:** gnomAD allele frequencies (local TSV/tabix or API).
 
+### PM1 (Moderate)
+
+Missense variant in a functionally constrained gene region.
+
+Fires for a missense variant when the gene's gnomAD missense constraint marks it as missense-constrained (mis_z > 3.09). This is a gene-level proxy for a critical functional domain, not a domain annotation. When gene constraint data is unavailable, `gnomAD_constraint` is recorded as a missing source.
+
+**Required data:** gnomAD gene constraint (bundled gene knowledge data).
+
+### PM4 (Moderate)
+
+Protein length changes from an in-frame indel or a stop-loss variant.
+
+Fires for in-frame insertions, in-frame deletions and stop-loss variants outside annotated repeat regions. In-frame indels in repeat regions are evaluated under BP3 instead.
+
+Repeat status comes only from VCF INFO flags (`REPEAT`, `IN_REPEAT`, `REPETITIVE`, `SIMPLE_REPEAT`, `STR`, `RMSK`, set to true or 1). A variant with no such flag is treated as non-repetitive, so a qualifying consequence receives PM4 whether or not the VCF carries repeat annotations at all. Without repeat annotations, PM4 can therefore fire for indels that sit in repeats, and BP3 never fires.
+
+**Required data:** Functional consequence (from GTF annotation). Repeat annotations are optional and only used to exclude annotated repeat regions.
+
 ### PM5 (Moderate)
 
 Novel missense change at an amino acid residue where a different pathogenic missense change has been observed.
@@ -83,7 +101,7 @@ The logic: the position is sensitive to missense variation, so novel missense ch
 
 **Does not fire when:** PS1 already fired for this variant. PS1 is stronger evidence (same change) and subsumes PM5 (different change at same position).
 
-### PP3 (Supporting or Moderate)
+### PP3 (Supporting, Moderate or Strong)
 
 Computational evidence supports a deleterious effect.
 
@@ -91,19 +109,20 @@ Thresholds are calibrated per ClinGen SVI recommendations (Pejaver et al., Am J 
 
 | Strength | Threshold | Rationale |
 | -------- | --------- | --------- |
+| Strong | REVEL > 0.932 | Pejaver et al. 2022 calibrated strong pathogenic evidence |
 | Moderate | REVEL > 0.773 | Odds of pathogenicity > 4.33 (moderate evidence) |
 | Moderate | CADD $\ge$ 28.1 | ClinGen SVI calibrated moderate pathogenic evidence |
 | Supporting | REVEL > 0.644 | Odds of pathogenicity > 2.08 (supporting evidence) |
 | Supporting | CADD $\ge$ 22.7 | ClinGen SVI calibrated supporting pathogenic evidence |
 | Supporting | SpliceAI > 0.5 on splice-adjacent variant | Moderate splice disruption predicted |
 
-Only the highest applicable strength fires. When REVEL > 0.773 or CADD $\ge$ 28.1, PP3 fires at moderate strength (not both moderate and supporting). CADD thresholds are evaluated when REVEL is uninformative or unavailable.
+Only the highest applicable strength fires. When REVEL > 0.932 PP3 fires at strong strength, when REVEL > 0.773 or CADD $\ge$ 28.1 at moderate strength (never more than one PP3 level). CADD thresholds are evaluated only when no REVEL score is available for the variant; a REVEL score at or below 0.644 does not fall through to CADD.
 
 SpliceAI-based PP3 applies only to variants with SPLICE_SITE or MISSENSE consequence near splice junctions.
 
 **Required data:** REVEL, CADD, and/or SpliceAI scores. When none is available, missing sources are recorded.
 
-**Previous behavior (v0.13.0):** PP3 fired at supporting level only, with REVEL > 0.7. The ClinGen-calibrated thresholds in v0.14.0 lower the supporting threshold to 0.644 and add a moderate tier at 0.773.
+**Previous behavior (v0.13.0):** PP3 fired at supporting level only, with REVEL > 0.7. The ClinGen-calibrated thresholds in v0.14.0 lower the supporting threshold to 0.644 and add a moderate tier at 0.773; the strong tier (REVEL > 0.932) was added in v0.18.3.
 
 ### PP5 (Supporting or Strong)
 
@@ -166,14 +185,16 @@ ACMG/AMP 2015 BP1 provides supporting benign evidence (-1 point) for missense ch
 
 Fires when:
 1. Consequence is Missense.
-2. The gene has an established loss-of-function disease mechanism (present in the ClinGen-curated `lof_gene_list`).
+2. The gene has an established loss-of-function disease mechanism (present in the ClinGen-curated `lof_gene_list`). Without a gene list, `lof_mechanism_genes` is recorded as a missing source.
 3. Missense variants in this gene are not an established pathogenic mechanism:
    - ClinVar protein index contains no pathogenic missense variants for this gene.
    - The query variant itself is not reported Pathogenic/Likely Pathogenic in ClinVar.
    - The gene is not missense-constrained (gnomAD $mis\_z \le 0.0$).
-4. No conflicting computational pathogenic predictions (PP3) or critical functional domain overlaps (PM1).
+4. PM1, PS1, PM5 and PP3 (at any strength) did not fire for the variant.
 
-**Required data:** ClinGen LoF-mechanism gene set (bundled), ClinVar protein index or assertion, and gnomAD gene constraint.
+BP1 needs a loaded ClinVar protein index. Without one it is not assigned and `ClinVar_protein_index` is recorded as a missing source.
+
+**Required data:** ClinGen LoF-mechanism gene set (bundled) and a ClinVar protein index. gnomAD gene constraint is optional: it suppresses BP1 only when it is present and marks the gene as missense-constrained (`mis_z` > 0). When constraint data is absent, BP1 can still fire and no missing source is recorded.
 
 ### BP3 (Supporting)
 
@@ -185,10 +206,10 @@ When BP3 fires, pathogenic length-change evidence (PM4) is suppressed so the var
 
 Fires when:
 1. Consequence is In_Frame_Insertion or In_Frame_Deletion.
-2. Variant is annotated as falling in a repetitive sequence region (`REPEAT`, `IN_REPEAT`, `STR`, `RMSK` in VCF INFO).
+2. Variant is annotated as falling in a repetitive sequence region (`REPEAT`, `IN_REPEAT`, `REPETITIVE`, `SIMPLE_REPEAT`, `STR`, `RMSK` in VCF INFO, set to true or 1).
 3. Variant does not overlap a missense-constrained domain (PM1) and has no computational pathogenic prediction (PP3).
 
-**Required data:** In-frame indel consequence and VCF repeat annotations.
+**Required data:** In-frame indel consequence and VCF repeat annotations. BP3 is assigned only when a repeat flag is present; missing annotations are not recorded as a missing source.
 
 ### BP4 (Supporting / Moderate)
 
@@ -200,9 +221,9 @@ ClinGen-calibrated thresholds (Pejaver et al., 2022):
 | -------- | --------- | --------- |
 | Moderate | Missense + REVEL < 0.183 | Odds of pathogenicity < 0.23 (moderate benign) |
 | Supporting | Missense + REVEL < 0.290 | Odds of pathogenicity < 0.48 (supporting benign) |
-| Supporting | CADD Phred $\le$ 10.0 | ClinGen SVI calibrated supporting benign evidence (evaluated when REVEL is unavailable or uninformative, or for non-missense) |
+| Supporting | CADD Phred < 10.0 | ClinGen SVI calibrated supporting benign evidence (missense: only when no REVEL score is available; other consequences except nonsense, frameshift, stop-loss and in-frame indels: CADD alone) |
 
-Only the strongest applicable level fires. Does not apply to nonsense or frameshift variants (low computational scores on a truncating variant are not meaningful benign evidence).
+Only the strongest applicable level fires. Does not apply to nonsense, frameshift, stop-loss or in-frame insertion/deletion variants (low computational scores on a null or protein-length-changing variant are not meaningful benign evidence; in-frame indels and stop-loss variants are evaluated under PM4 or BP3 instead).
 
 **Required data:** REVEL scores or CADD scores.
 
@@ -240,7 +261,7 @@ Evidence tags combine into a final classification through the ClinGen SVI point 
 | ------------- | -------------- |
 | >= 10 | Pathogenic |
 | 6 to 9 | Likely Pathogenic |
-| -5 to 5 | VUS |
+| 0 to 5 | VUS |
 | -6 to -1 | Likely Benign |
 | <= -7 | Benign |
 
@@ -252,7 +273,8 @@ Worked examples:
 - PVS1 (8) alone = 8 -> Likely Pathogenic
 - PM2 (1) + PP3_Strong (4) = 5 -> VUS (absence plus a strong computational score does not reach Likely Pathogenic on its own)
 - PS1 (4) + PM1 (2) = 6 -> Likely Pathogenic (a Strong plus a Moderate criterion reaches the band)
-- BS1 (-4) + BP4 (-1) = -5 -> VUS boundary; BS1 (-4) + BP4_Moderate (-2) = -6 -> Likely Benign
+- BS1 (-4) + BP4 (-1) = -5 -> Likely Benign; BS1 (-4) + BP4_Moderate (-2) = -6 -> Likely Benign
+- BP7 (-1) alone = -1 -> Likely Benign
 
 ### Conflicting evidence
 
@@ -260,11 +282,13 @@ Opposing evidence resolves by arithmetic: a variant carrying both pathogenic and
 
 ### VUS (default)
 
-Any evidence total between -5 and 5 results in VUS. This includes:
+Any evidence total from 0 to 5 results in VUS. This includes:
 
 - Single supporting pathogenic evidence (PM2 alone, +1)
-- Single supporting benign evidence (BP7 alone, -1)
+- Net-zero evidence (for example PM2 +1 and BP7 -1)
 - No evidence at all (when all data sources are missing)
+
+A single supporting benign criterion (for example BP7 alone, -1) already reaches Likely Benign.
 
 ## Enabling PS1/PM5
 
@@ -346,7 +370,7 @@ for classified in classifier.classify(scored_variants):
 
 ### Without the protein index
 
-When no protein index is provided, PS1 and PM5 are simply omitted. The classifier records "ClinVar_protein_index" in `missing_data_sources` for any missense variant that could have been evaluated. All other criteria function identically to v0.13.0.
+When no protein index is provided, PS1 and PM5 are simply omitted. The classifier records "ClinVar_protein_index" in `missing_data_sources` for any missense variant that could have been evaluated. BP1 also requires the protein index.
 
 ## gnomAD API for population frequencies
 
@@ -413,7 +437,7 @@ Complete mapping of tags to strength tiers in vartriage:
 
 ### Criteria not implemented
 
-The following ACMG/AMP 2015 criteria are not currently evaluated:
+The following ACMG/AMP 2015 criteria are among those not evaluated (the list is not exhaustive; PS2, PS3, PS4, PM6, PP4, BS4, BP2, BP5 and BP6 are not evaluated either):
 
 | Criterion | Reason |
 | --------- | ------ |
@@ -454,7 +478,7 @@ When both pathogenic and benign evidence criteria are present for the same varia
 
 **PP5 review status:** ClinVar entries vary in review quality, from expert-panel assertions to single-submitter claims. When the ClinVar reference supplies a review status, PP5 strength tracks it (expert panel to Strong, no-criteria does not fire); see the PP5 section. The library stores a single assertion per variant, so a variant with genuinely conflicting multi-lab interpretations is represented by whichever assertion the reference file provides.
 
-**Disease-specific thresholds:** PM2, BA1, and BS1 use fixed population-frequency thresholds by default. When disease-aware thresholds are enabled and the gene-disease knowledge base supplies an inheritance mode, the gates are selected per variant: a dominant disorder uses stricter benign thresholds (BA1 at 0.001, BS1 at 0.0003) than a recessive one (BA1 at 0.05, BS1 at 0.01). A gene with no known inheritance mode uses the fixed defaults.
+**Disease-specific thresholds:** PM2, BA1, and BS1 use fixed population-frequency thresholds by default. When disease-aware thresholds are enabled and the gene-disease knowledge base supplies an inheritance mode, the gates are selected per variant: a dominant disorder uses stricter thresholds (BA1 at 0.001, BS1 at 0.0003, PM2 at 0.00001) than a recessive one (BA1 at 0.05, BS1 at 0.01, PM2 at 0.0001). A gene with no known inheritance mode uses the fixed defaults.
 
 ## References
 
