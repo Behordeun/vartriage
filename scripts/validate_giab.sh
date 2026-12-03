@@ -19,6 +19,8 @@
 #   --output-dir DIR    Output directory (default: validation_results)
 #   --region REGION     Genomic region to validate (default: chr22)
 #   --build BUILD       Reference genome build: GRCh38 or GRCh37 (default: GRCh38)
+#   --reference-fasta FILE  Indexed reference FASTA for codon-level consequence
+#                       resolution (default: none, positional heuristic)
 #   --help              Show this help message
 #
 # Exit codes:
@@ -34,6 +36,8 @@ set -euo pipefail
 OUTPUT_DIR="validation_results"
 REGION="chr22"
 REFERENCE_BUILD="GRCh38"
+REFERENCE_FASTA=""
+REFERENCE_FASTA_SET=0
 GIAB_VERSION="v4.2.1"
 SAMPLE="HG002"
 
@@ -70,6 +74,20 @@ while [ $# -gt 0 ]; do
             REFERENCE_BUILD="${1#*=}"
             shift
             ;;
+        --reference-fasta)
+            if [ $# -lt 2 ]; then
+                echo "ERROR: --reference-fasta needs a file path."
+                exit 1
+            fi
+            REFERENCE_FASTA="$2"
+            REFERENCE_FASTA_SET=1
+            shift 2
+            ;;
+        --reference-fasta=*)
+            REFERENCE_FASTA="${1#*=}"
+            REFERENCE_FASTA_SET=1
+            shift
+            ;;
         --help|-h)
             show_help
             ;;
@@ -80,6 +98,15 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+# Fail before any download or setup work if the FASTA was asked for but is
+# empty or missing.
+if [ "$REFERENCE_FASTA_SET" = "1" ]; then
+    if [ -z "$REFERENCE_FASTA" ] || [ ! -f "$REFERENCE_FASTA" ]; then
+        echo "ERROR: --reference-fasta file not found: '${REFERENCE_FASTA}'"
+        exit 1
+    fi
+fi
 
 # --- URL configuration (derived from flags) ---
 
@@ -339,6 +366,14 @@ if [ ! -f "$GENCODE_REF" ]; then
     echo "  GENCODE ${REGION} ready ($(wc -l < "$GENCODE_REF") lines)"
 fi
 
+FASTA_OPTS=()
+if [ "$REFERENCE_FASTA_SET" = "1" ]; then
+    FASTA_OPTS+=(--reference-fasta "$REFERENCE_FASTA")
+fi
+mkdir -p "${OUTPUT_DIR}/results"
+# Record the choice so a result file can be interpreted later.
+echo "Reference FASTA: ${REFERENCE_FASTA:-none}" | tee "${OUTPUT_DIR}/results/reference_fasta_${TIMESTAMP}.txt"
+
 # Shared options for both pipeline invocations
 COMMON_OPTS=(
     --vcf "${OUTPUT_DIR}/data/giab_${REGION}.vcf.gz"
@@ -346,6 +381,7 @@ COMMON_OPTS=(
     --gnomad "$GNOMAD_REF"
     --clinvar "$CLINVAR_REF"
     "${SCORE_OPTS[@]}"
+    ${FASTA_OPTS[@]+"${FASTA_OPTS[@]}"}
     --regions "${OUTPUT_DIR}/data/giab_highconf.bed"
 )
 

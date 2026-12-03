@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+
+- **`validate_giab.sh --reference-fasta FILE`**: optional, off by default (results are unchanged without it). Passes the FASTA to the pipeline for codon-level consequences and records the choice in `results/reference_fasta_<timestamp>.txt`, so a GIAB result can later be tied to the exact setting.
+
 ### Fixed
 
 - **`vartriage bundle download --strict-checksums` fails before downloading**: the bundled registry records no SHA-256 digests, so strict mode always rejected the file, but only after downloading it (which can be gigabytes). A single download now exits 1 up front, and `--all` skips bundles without a digest, installs any that have one and exits 1. Without the flag, behaviour is unchanged.
