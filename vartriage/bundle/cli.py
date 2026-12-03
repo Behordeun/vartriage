@@ -157,6 +157,13 @@ def _transform_error(entry: BundleEntry) -> str | None:
     return None
 
 
+def _checksum_error(entry: BundleEntry, strict: bool) -> str | None:
+    """Return why strict checksum verification cannot work, or None when it can."""
+    if strict and not entry.checksum_sha256:
+        return "the registry records no SHA-256 digest for it"
+    return None
+
+
 def _cmd_download(
     args: argparse.Namespace,
     config: BundleConfig,
@@ -210,6 +217,19 @@ def _cmd_download(
             )
             return 1
 
+    strict_checksum = (
+        getattr(args, "strict_checksums", False) or config.strict_checksums
+    )
+    problem = _checksum_error(entry, strict_checksum)
+    if problem:
+        print(
+            f"Error: Bundle '{bundle_name}' cannot be verified: {problem}. "
+            "Nothing was downloaded; omit --strict-checksums to download it "
+            "without checksum verification.",
+            file=sys.stderr,
+        )
+        return 1
+
     # Set up storage
     try:
         storage_path = _resolve_storage_path(
@@ -234,9 +254,6 @@ def _cmd_download(
     show_progress = not getattr(args, "no_progress", False)
     downloader = BundleDownloader(show_progress=show_progress)
 
-    strict_checksum = (
-        getattr(args, "strict_checksums", False) or config.strict_checksums
-    )
     try:
         result = downloader.download(
             url=url,
@@ -333,23 +350,28 @@ def _cmd_download_all(
         print(f"No bundles available for {build}.", file=sys.stderr)
         return 1
 
+    strict_checksum = (
+        getattr(args, "strict_checksums", False) or config.strict_checksums
+    )
     skipped = 0
-    if not getattr(args, "no_transform", False):
-        usable = []
-        for entry in available:
+    usable = []
+    for entry in available:
+        problem = None
+        hint = ""
+        if not getattr(args, "no_transform", False):
             problem = _transform_error(entry)
-            if problem:
-                skipped += 1
-                print(
-                    f"Skipping '{entry.name}': {problem}. "
-                    "Use --no-transform to fetch the raw file.",
-                    file=sys.stderr,
-                )
-            else:
-                usable.append(entry)
-        available = usable
-        if not available:
-            return 1
+            hint = "Use --no-transform to fetch the raw file."
+        if problem is None:
+            problem = _checksum_error(entry, strict_checksum)
+            hint = "Omit --strict-checksums to download it unverified."
+        if problem:
+            skipped += 1
+            print(f"Skipping '{entry.name}': {problem}. {hint}", file=sys.stderr)
+        else:
+            usable.append(entry)
+    available = usable
+    if not available:
+        return 1
 
     try:
         storage_path = _resolve_storage_path(
@@ -360,9 +382,6 @@ def _cmd_download_all(
         return 1
     storage = BundleStorage(storage_path)
     show_progress = not getattr(args, "no_progress", False)
-    strict_checksum = (
-        getattr(args, "strict_checksums", False) or config.strict_checksums
-    )
 
     requests = _build_download_requests(
         available, storage, build, strict_checksum=strict_checksum

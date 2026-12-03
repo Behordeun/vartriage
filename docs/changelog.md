@@ -6,7 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
-_Nothing yet. The most recent release is 1.4.1, below._
+### Fixed
+
+- **`vartriage bundle download --strict-checksums` fails before downloading**: the bundled registry records no SHA-256 digests, so strict mode always rejected the file, but only after downloading it (which can be gigabytes). A single download now exits 1 up front, and `--all` skips bundles without a digest, installs any that have one and exits 1. Without the flag, behaviour is unchanged.
 
 ## [1.4.1] - 2026-12-03
 
