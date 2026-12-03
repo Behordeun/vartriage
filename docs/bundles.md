@@ -148,7 +148,7 @@ storage_path = "~/.vartriage/bundles"
 strict_checksums = false
 ```
 
-The loader also parses `auto_verify` and `[bundle.proxy]` keys, but nothing reads them, so they have no effect. Downloads use Python's urllib, which honours the standard `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
+The loader also parses `auto_verify` and `[bundle.proxy]` keys, but nothing reads them, so they have no effect. Setting `auto_verify = false` or a non-empty proxy value now logs a warning saying so. Downloads use Python's urllib, which honours the standard `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
 
 When `strict_checksums` is enabled (or `VARTRIAGE_STRICT_CHECKSUMS=1`), `bundle download` and `bundle verify` require valid, non-empty SHA-256 digests. Strict mode is not applied when `--use-bundles` resolves paths for the pipeline. The bundled registry currently records no raw SHA-256 digests, so strict downloads of registry bundles are refused. The refusal happens before anything is downloaded: `bundle download --bundle NAME` exits 1 with an error, and `--all` skips each bundle without a digest and exits 1. Omit `--strict-checksums` to download without verification.
 
