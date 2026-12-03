@@ -148,7 +148,10 @@ class BundleConfig:
         ignored = [
             key
             for key, active in (
-                ("auto_verify = false", not self.auto_verify),
+                (
+                    "auto_verify = false",
+                    "auto_verify" in bundle_section and not self.auto_verify,
+                ),
                 ("bundle.proxy.http_proxy", bool(self.http_proxy)),
                 ("bundle.proxy.https_proxy", bool(self.https_proxy)),
             )

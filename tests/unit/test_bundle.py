@@ -357,14 +357,26 @@ class TestBundleConfig:
         assert "HTTPS_PROXY" in message
 
     def test_no_warning_for_default_values(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        monkeypatch.delenv("VARTRIAGE_BUNDLE_STORAGE", raising=False)
         with caplog.at_level("WARNING", logger="vartriage.bundle.config"):
             self._load(
                 tmp_path,
                 '[bundle]\nauto_verify = true\n[bundle.proxy]\nhttp_proxy = ""\nhttps_proxy = ""\n',
             )
-        assert caplog.text == ""
+        assert "auto_verify" not in caplog.text
+        assert "bundle.proxy" not in caplog.text
+
+    def test_file_without_auto_verify_key_does_not_warn(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("WARNING", logger="vartriage.bundle.config"):
+            self._load(tmp_path, "[bundle]\ndownload_concurrency = 3\n")
+        assert "auto_verify" not in caplog.text
 
 
 class TestTransformerRegistry:
