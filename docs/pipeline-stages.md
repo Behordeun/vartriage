@@ -274,7 +274,7 @@ Filters by allele frequency and computes composite pathogenicity scores.
 
 **Two phases:**
 
-1. **Frequency gate:** Drops variants with `allele_frequency > max_allele_frequency` (default 0.01). Variants marked `frequency_unknown` always pass.
+1. **No frequency gate:** `PrioritizationEngine` no longer drops variants by allele frequency (`engine.py` states that all variants pass through scoring). The `max_allele_frequency` option is retained for backward compatibility and has no effect; frequency-based benign evidence is assigned by BA1 and BS1 in the classifier.
 
 2. **Composite scoring:** Normalizes and combines CADD + REVEL + SpliceAI scores:
    - CADD normalized: `min(cadd_phred / 99.0, 1.0)`
@@ -321,7 +321,7 @@ Pathogenic criteria:
 | PS1 | Strong | Same amino acid change as established ClinVar Pathogenic, via different nucleotide (requires protein index + codon resolution) |
 | PM1 | Moderate | Missense in a critical functional domain (missense constraint region, gnomAD mis_z > 3.09) |
 | PM2 | Supporting | All population AFs < 0.0001, or confirmed absent from gnomAD (population-specific when available; unconsulted data never triggers PM2) |
-| PM4 | Moderate | In-frame insertion/deletion or stop-loss variant in a non-repetitive region |
+| PM4 | Moderate | In-frame insertion/deletion or stop-loss variant not flagged as repetitive (a variant without a repeat INFO flag counts as non-repetitive) |
 | PM5 | Moderate | Novel missense at an amino acid position with known pathogenic missense in ClinVar (requires protein index) |
 | PP3 | Supporting | REVEL > 0.644, SpliceAI > 0.5 on a splice-adjacent variant, or CADD Phred >= 22.7 when no REVEL score is available |
 | PP3 | Moderate | REVEL > 0.773 (ClinGen-calibrated, Pejaver et al. 2022), or CADD Phred >= 28.1 when no REVEL score is available |
@@ -335,8 +335,8 @@ Benign criteria:
 | BA1 | Standalone | Any population AF > 5% (overrides all pathogenic evidence) |
 | BS1 | Strong | Any population AF > 1% (only when BA1 not already assigned) |
 | BP1 | Supporting | Missense in a gene where LoF is the established mechanism and missense is not known pathogenic |
-| BP3 | Supporting | In-frame indel in a repetitive sequence region without functional domain disruption |
-| BP4 | Supporting | Missense with REVEL < 0.290, missense with CADD Phred < 10 when no REVEL score is available, or other non-truncating consequences with CADD Phred < 10 |
+| BP3 | Supporting | In-frame indel flagged as repetitive in the VCF INFO field, without functional domain disruption |
+| BP4 | Supporting | Missense with REVEL < 0.290, missense with CADD Phred < 10 when no REVEL score is available, or other consequences with CADD Phred < 10 (never for nonsense, frameshift, stop-loss or in-frame indels) |
 | BP4 | Moderate | Missense with REVEL < 0.183 (ClinGen-calibrated, Pejaver et al. 2022) |
 | BP7 | Supporting | Synonymous with SpliceAI < 0.1 |
 

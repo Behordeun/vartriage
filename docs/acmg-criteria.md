@@ -81,7 +81,9 @@ Protein length changes from an in-frame indel or a stop-loss variant.
 
 Fires for in-frame insertions, in-frame deletions and stop-loss variants outside annotated repeat regions. In-frame indels in repeat regions are evaluated under BP3 instead.
 
-**Required data:** Functional consequence (from GTF annotation) and, for the repeat exclusion, VCF repeat annotations.
+Repeat status comes only from VCF INFO flags (`REPEAT`, `IN_REPEAT`, `REPETITIVE`, `SIMPLE_REPEAT`, `STR`, `RMSK`, set to true or 1). A variant with no such flag is treated as non-repetitive, so a qualifying consequence receives PM4 whether or not the VCF carries repeat annotations at all. Without repeat annotations, PM4 can therefore fire for indels that sit in repeats, and BP3 never fires.
+
+**Required data:** Functional consequence (from GTF annotation). Repeat annotations are optional and only used to exclude annotated repeat regions.
 
 ### PM5 (Moderate)
 
@@ -192,7 +194,7 @@ Fires when:
 
 BP1 needs a loaded ClinVar protein index. Without one it is not assigned and `ClinVar_protein_index` is recorded as a missing source.
 
-**Required data:** ClinGen LoF-mechanism gene set (bundled), ClinVar protein index, and gnomAD gene constraint.
+**Required data:** ClinGen LoF-mechanism gene set (bundled) and a ClinVar protein index. gnomAD gene constraint is optional: it suppresses BP1 only when it is present and marks the gene as missense-constrained (`mis_z` > 0). When constraint data is absent, BP1 can still fire and no missing source is recorded.
 
 ### BP3 (Supporting)
 
@@ -207,7 +209,7 @@ Fires when:
 2. Variant is annotated as falling in a repetitive sequence region (`REPEAT`, `IN_REPEAT`, `REPETITIVE`, `SIMPLE_REPEAT`, `STR`, `RMSK` in VCF INFO, set to true or 1).
 3. Variant does not overlap a missense-constrained domain (PM1) and has no computational pathogenic prediction (PP3).
 
-**Required data:** In-frame indel consequence and VCF repeat annotations.
+**Required data:** In-frame indel consequence and VCF repeat annotations. BP3 is assigned only when a repeat flag is present; missing annotations are not recorded as a missing source.
 
 ### BP4 (Supporting / Moderate)
 
@@ -219,9 +221,9 @@ ClinGen-calibrated thresholds (Pejaver et al., 2022):
 | -------- | --------- | --------- |
 | Moderate | Missense + REVEL < 0.183 | Odds of pathogenicity < 0.23 (moderate benign) |
 | Supporting | Missense + REVEL < 0.290 | Odds of pathogenicity < 0.48 (supporting benign) |
-| Supporting | CADD Phred < 10.0 | ClinGen SVI calibrated supporting benign evidence (missense: only when no REVEL score is available; other non-truncating consequences: CADD alone) |
+| Supporting | CADD Phred < 10.0 | ClinGen SVI calibrated supporting benign evidence (missense: only when no REVEL score is available; other consequences except nonsense, frameshift, stop-loss and in-frame indels: CADD alone) |
 
-Only the strongest applicable level fires. Does not apply to nonsense or frameshift variants (low computational scores on a truncating variant are not meaningful benign evidence).
+Only the strongest applicable level fires. Does not apply to nonsense, frameshift, stop-loss or in-frame insertion/deletion variants (low computational scores on a null or protein-length-changing variant are not meaningful benign evidence; in-frame indels and stop-loss variants are evaluated under PM4 or BP3 instead).
 
 **Required data:** REVEL scores or CADD scores.
 

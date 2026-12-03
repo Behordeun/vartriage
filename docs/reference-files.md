@@ -169,8 +169,8 @@ chr7     117559590    A      G      0.95
 
 **Interpretation:**
 
-- Score > 0.7: likely pathogenic (PP3 threshold used by this library)
-- Score < 0.15: likely benign
+- Score > 0.644: PP3 Supporting; > 0.773: PP3 Moderate; > 0.932: PP3 Strong (Pejaver et al. 2022 thresholds used by this library)
+- Score < 0.290: BP4 Supporting; < 0.183: BP4 Moderate (missense variants)
 - REVEL is already normalized to 0-1, no additional scaling applied
 
 ## SpliceAI
@@ -279,4 +279,4 @@ warnings.filterwarnings("ignore", category=MissingDataWarning)
 
 ### PP3 not firing despite having CADD scores
 
-PP3 requires **REVEL > 0.7** or **SpliceAI > 0.5** (on splice-adjacent variants). CADD scores drive the composite rank for prioritization ordering but do not directly trigger ACMG evidence tags. To get PP3, provide REVEL and/or SpliceAI score files.
+PP3 fires from REVEL (> 0.644 Supporting, > 0.773 Moderate, > 0.932 Strong), from SpliceAI > 0.5 on splice-adjacent variants, or from CADD Phred when the variant has no REVEL score (>= 22.7 Supporting, >= 28.1 Moderate). A variant that has a REVEL score at or below 0.644 does not fall through to CADD. If PP3 is not firing, check that the CADD or REVEL file matches the variant coordinates and genome build, and that the score columns are populated.
