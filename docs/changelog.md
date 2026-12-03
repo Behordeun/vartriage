@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-03
+
 ### Added
 
 - **`validate_giab.sh --reference-fasta FILE`**: optional, off by default (results are unchanged without it). Passes the FASTA to the pipeline for codon-level consequences and records the choice in `results/reference_fasta_<timestamp>.txt`, so a GIAB result can later be tied to the exact setting.
