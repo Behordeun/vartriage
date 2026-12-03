@@ -38,7 +38,7 @@ Runs with more than 1,000 variants ask for confirmation first. Pass `--no-confir
 | Service | Data | Rate Limit |
 | --------- | ------ | ------------ |
 | Ensembl VEP | Consequence, gene name, gnomAD frequency, CADD (plugin) | 15 req/sec, 55K/day |
-| ClinVar E-utilities | Clinical significance, review status | 10 req/sec default (NCBI allows 3 req/sec without an API key) |
+| ClinVar E-utilities | Clinical significance, review status | 10 req/sec default; NCBI allows only 3 req/sec without an API key, so set `clinvar_rate_limit = 3` when running without one |
 | CADD API | Phred score (fallback when VEP plugin has no data) | 2 req/sec |
 | SpliceAI Lookup | Delta scores for splice-relevant variants | 5 req/min |
 
@@ -106,7 +106,7 @@ Default TTL: 7 days for VEP/CADD/SpliceAI (set by `cache_ttl_days`), 30 days for
 
 ### Cache Management
 
-There is no cache sub-command. To clear the cache, delete `~/.vartriage/api_cache.db`.
+There is no cache sub-command. To clear the cache, stop any running vartriage processes and then delete `~/.vartriage/api_cache.db`. A process that already has the cache open keeps reading the old file.
 
 ### Pinned Cache (Clinical Reproducibility)
 
@@ -175,6 +175,8 @@ API mode is 20-130x slower than local mode. For whole-exome or whole-genome scal
 vartriage bundle download --all
 vartriage --vcf wgs.vcf --output results.json --use-bundles
 ```
+
+`bundle download --all` currently skips the `gnomad-sv` bundle (no working transform) and exits with code 1 after installing the others; see [Score Bundles](bundles.md).
 
 ## Error Handling
 

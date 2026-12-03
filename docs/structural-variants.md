@@ -51,7 +51,7 @@ vartriage sv [OPTIONS]
 | `--benign-regions` | None | Known benign CNV regions BED |
 | `--min-sv-size` | 50 | Minimum SV size (bp), 1 to 10,000,000 |
 | `--max-sv-size` | 0 | Maximum SV size (0 = no limit); must be >= `--min-sv-size` when set |
-| `--sv-types` | all | Comma-separated: DEL,DUP,INV,INS,BND,CNV (an unknown type, or a value such as `,` that names no types, exits with code 2; an empty string `""` is treated as not given and applies no filter; matching is case-insensitive) |
+| `--sv-types` | all | Comma-separated: DEL,DUP,INV,INS,BND,CNV (an unknown type, or an empty value or one such as `,` that names no types, exits with code 2; matching is case-insensitive) |
 | `--max-af` | 0.01 | Maximum population frequency |
 | `--min-quality` | 20.0 | Minimum QUAL threshold |
 | `--reciprocal-overlap` | 0.5 | Minimum reciprocal overlap for frequency match |
@@ -93,7 +93,7 @@ python scripts/download_clingen_dosage.py --output vartriage/data/clingen_dosage
 
 Tab-separated BED format: `chrom`, `start`, `end`, `sv_type`, `allele_frequency`
 
-The registry lists a `gnomad-sv` bundle (gnomAD-SV v4.1, ~1 GB), but its transform type has no implementation in the current release, so `vartriage bundle download --bundle gnomad-sv` ends with an unhandled error after the download. With `--no-transform` it keeps only the raw gnomAD-SV VCF, which `--gnomad-sv` cannot read. Build the BED/TSV yourself from the gnomAD-SV release.
+The registry lists a `gnomad-sv` bundle (gnomAD-SV v4.1, ~1 GB), but its transform type has no implementation in the current release, so `vartriage bundle download --bundle gnomad-sv` exits with code 1 and the message "Unknown transform type: sv_vcf_to_bed" before downloading anything (`bundle download --all` skips it and exits 1 after installing the rest). With `--no-transform` it fetches only the raw gnomAD-SV VCF, which `--gnomad-sv` cannot read. Build the BED/TSV yourself from the gnomAD-SV release.
 
 ### Pathogenic/benign region BED files
 
@@ -132,9 +132,9 @@ The classifier implements the ACMG/ClinGen Technical Standards (Riggs et al. 202
 Evidence points accumulate and map to classification. The thresholds are calibrated to the additive strength of the evidence lines the classifier accumulates, where a strong line contributes about 0.45, a moderate line about 0.25, and a supporting line about 0.10:
 
 - >= 0.90: Pathogenic
-- 0.45 to 0.89: Likely Pathogenic
-- -0.44 to 0.44: VUS
-- -0.89 to -0.45: Likely Benign
+- 0.45 or more and below 0.90: Likely Pathogenic
+- above -0.45 and below 0.45: VUS
+- above -0.90 and up to -0.45: Likely Benign
 - <= -0.90: Benign
 
 The benign side is symmetric with the pathogenic side, so every tier is reachable from the evidence the pipeline accumulates. Population frequency adds negative evidence: 0.1% to under 0.5% gives -0.15, 0.5% to under 1% gives -0.30, 1% to under 5% gives -0.60, and 5% or more gives -0.90, which is Benign on its own. Such SVs are normally removed earlier by `--max-af` (default 0.01), and Benign and Likely Benign results are written only with `--include-benign`. An SV with no gnomAD-SV frequency match scores neutral for the frequency component, and a gene overlap with no ClinGen dosage record scores neutral for the dosage component; absence of a lookup result is treated as absence of evidence, not as evidence in either direction.
