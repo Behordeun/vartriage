@@ -90,7 +90,7 @@ try:
 
     __version__ = _get_version("vartriage")
 except PackageNotFoundError:
-    __version__ = "1.4.2"
+    __version__ = "1.4.3"
 
 __all__ = [
     # Pipeline orchestrator

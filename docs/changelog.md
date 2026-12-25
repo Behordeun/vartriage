@@ -6,6 +6,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-25
+
+### Changed
+
+- **Package description**: the PyPI summary now reads "research-use variant interpretation library" instead of "clinical-grade", matching the README and docs, which state that vartriage is research software not validated for clinical use. Metadata only; no behavior change.
+
 ## [1.4.2] - 2026-12-03
 
 ### Added
