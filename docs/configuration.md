@@ -25,7 +25,7 @@ config = QualityFilterConfig(min_qual=50.0)
 Paths to reference data and batch size for the annotation engine.
 
 | Field | Type | Default | Valid range / notes |
-| ------- | ------ | --------- | --------- | ------------------- |
+| ------- | ------- | ------- | ------- |
 | `gene_annotation_path` | `Path` | required | GTF or GFF file |
 | `gnomad_path` | `Optional[Path]` | `None` | gnomAD TSV or tabix VCF (.vcf.bgz/.vcf.gz). Optional; omit it when frequencies come from remote tabix |
 | `clinvar_path` | `Optional[Path]` | `None` | ClinVar TSV, or None to skip |
@@ -94,7 +94,7 @@ When the format is `clinical-html`, `clinical-pdf`, or `clinical-docx`, the pipe
 Trio-based inheritance pattern classification settings.
 
 | Field | Type | Default | Notes |
-| ------- | ------ | --------- | ---- | ------- |
+| ------- | ------- | ------- | ------- |
 | `proband` | `str` | required | Proband sample name |
 | `mother` | `str` | required | Mother sample name |
 | `father` | `str` | required | Father sample name |
@@ -103,7 +103,7 @@ Trio-based inheritance pattern classification settings.
 Supported patterns: `de_novo`, `dominant`, `recessive`, `compound_het`, `x_linked`.
 
 ```python
-from vartriage import InheritanceConfig
+from vartriage.models.config import InheritanceConfig
 
 # All patterns (default)
 config = InheritanceConfig(proband="CHILD", mother="MOM", father="DAD")
@@ -156,7 +156,7 @@ The clinical report produces:
 - PDF via WeasyPrint (Python 3.11+; install with `pip install vartriage[clinical]`)
 - DOCX via python-docx (install with `pip install vartriage[clinical]`)
 
-A JSON audit trail sidecar (`.audit.json`) is written alongside every clinical report. It contains the run manifest (config, reference checksums, timestamps) and a per-variant decision log.
+A JSON audit trail sidecar (`.audit.json`) is written alongside every clinical report. It contains the run manifest (report settings, pipeline version, platform, reference checksums, timestamp) and a per-variant decision log.
 
 ## GeneFilterConfig
 
@@ -168,7 +168,7 @@ Restricts analysis to variants in a user-supplied gene list.
 
 ```python
 from pathlib import Path
-from vartriage import GeneFilterConfig
+from vartriage.models.config import GeneFilterConfig
 
 config = GeneFilterConfig(gene_list_path=Path("cardiac_panel.txt"))
 ```
@@ -197,6 +197,7 @@ Top-level configuration aggregating all sub-configs.
 | ------- | ------ | --------- | ------- |
 | `vcf_path` | `Path` | required | `.vcf` or `.vcf.gz` |
 | `output_path` | `Path` | required | Output report path |
+| `secondary_findings` | `bool` | `False` | Flag and keep ACMG SF v3.2 gene variants even when outside `gene_filter` (CLI: `--secondary-findings`) |
 | `quality_filter` | `QualityFilterConfig` | default instance | |
 | `annotation` | `Optional[AnnotationConfig]` | `None` | None skips annotation |
 | `prioritization` | `PrioritizationConfig` | default instance | |
@@ -300,6 +301,8 @@ Gene-disease linkage knowledge base configuration. Enables OMIM disease associat
 | `filter_actionable` | `bool` | `False` | Drop variants in genes that are not ClinGen medically actionable. Variants with no gene (intergenic) pass through |
 
 ```python
+from pathlib import Path
+
 from vartriage.knowledge.config import KnowledgeBaseConfig
 
 # Phenotype-driven prioritization for epilepsy patient
@@ -437,6 +440,8 @@ The gnomAD GraphQL API client queries gnomAD v4 for per-population allele freque
 | `timeout` | `tuple[float, float]` | `(10.0, 30.0)` | (connect, read) timeouts in seconds |
 
 ```python
+from pathlib import Path
+
 from vartriage.api.gnomad_client import GnomADClient
 from vartriage.api._rate_limiter import RateLimiter
 from vartriage.api._cache import ResponseCache
@@ -520,7 +525,7 @@ with VCFParser(Path("input.vcf.gz")) as parser:
 
 ### Clinical report output
 
-For sign-off-ready clinical reporting with audit trail:
+For structured, reviewer-oriented reporting with an audit trail (research use; not a validated diagnostic report):
 
 ```python
 from vartriage.models.config import ClinicalReportConfig
@@ -624,7 +629,7 @@ url = ""                              # e.g., "http://proxy:8080"
 ### APIConfig Fields
 
 | Field | Type | Default | Notes |
-| ------- | ------ | --------- | --------- | --------- | ------- |
+| ------- | ------- | ------- | ------- |
 | `mode` | `Literal` | `"local"` | `"local"`, `"api"`, `"hybrid"` |
 | `genome_build` | `Literal` | `"grch38"` | `"grch37"`, `"grch38"` |
 | `ncbi_api_key` | `str \| None` | `None` | NCBI API key for ClinVar |
@@ -645,10 +650,12 @@ url = ""                              # e.g., "http://proxy:8080"
 ### Environment Variables
 
 | Variable | Overrides |
-| ------- | --------- | ----------- |
+| ------- | ------- |
 | `NCBI_API_KEY` | `ncbi_api_key` |
-| `HTTPS_PROXY` | `proxy_url` |
-| `HTTP_PROXY` | `proxy_url` (lower priority than HTTPS_PROXY) |
+| `HTTPS_PROXY` | `proxy_url`, only when `[api.proxy] url` is not set in the TOML file |
+| `HTTP_PROXY` | `proxy_url`, only when `[api.proxy] url` is not set (lower priority than HTTPS_PROXY) |
+
+The proxy variables are a fallback below the TOML file, unlike `NCBI_API_KEY`, which overrides it.
 
 ### Priority Order
 

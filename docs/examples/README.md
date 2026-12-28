@@ -6,8 +6,8 @@ Usage examples covering every vartriage capability, organized by version.
 
 | File | Description |
 | ------ | ------------- |
-| `sample_pipeline_output.json` | Standard JSON output with ACMG classification, evidence tags, and `prioritization_score` |
-| `sample_pipeline_output.csv` | CSV equivalent (the live pipeline writes 21 columns; this trimmed sample shows the core 15) |
+| `sample_pipeline_output.json` | Illustrative JSON output. Its field set differs slightly from the live writer (`vartriage/reporting/json_writer.py`): the sample adds `cadd_phred`, `cadd_normalized`, `spliceai_score` and `allele_frequency_unknown`, which the live writer does not emit |
+| `sample_pipeline_output.csv` | Illustrative CSV. The live pipeline writes the 21 columns in `vartriage/reporting/csv_writer.py`; this sample adds `cadd_phred`, `spliceai_score` and `prioritization_score`, which the live CSV does not contain |
 | `sample_clinical_report.html` | Self-contained clinical HTML report for a hereditary cancer panel |
 | `sample_clinical_report.html.audit.json` | Audit trail sidecar for the clinical report |
 
@@ -17,7 +17,7 @@ All samples use synthetic variant data. Patient identifiers are fictional.
 
 - `prioritization_score`: the maximum of the available REVEL, SpliceAI and CADD Phred/99 (capped at 1.0) scores; the variant consequence is not used. Recommended for triage.
 - `composite_rank`: legacy weighted average. Deprecated, no removal version set.
-- `evidence_tags`: ACMG criteria the classifier emits (PVS1, PS1, PM1, PM2, PM4, PM5, PP3, PP5, BA1, BS1, BS2, BP4, BP7, plus the strength-modulated PVS1_Strong, PP3_Moderate, PP3_Strong, PP5_Strong, BP4_Moderate).
+- `evidence_tags`: ACMG criteria the classifier emits (PVS1, PS1, PM1, PM2, PM4, PM5, PP3, PP5, BA1, BS1, BS2, BP1, BP3, BP4, BP7, plus the strength-modulated PVS1_Strong, PP3_Moderate, PP3_Strong, PP5_Strong, BP4_Moderate).
 - `acmg_classification`: final 5-tier call (Pathogenic, Likely_Pathogenic, VUS, Likely_Benign, Benign)
 
 ---

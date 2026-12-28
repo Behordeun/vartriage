@@ -36,9 +36,10 @@ vartriage/
 │   ├── clinvar_polars.py    # Polars backend (optional)
 │   └── clinvar_protein_index.py  # ClinVar pathogenic missense index for PS1/PM5 (v0.14.0)
 ├── prioritization/
-│   ├── engine.py            # AF gating + scoring orchestrator
+│   ├── engine.py            # Scoring orchestrator (no AF gate)
 │   ├── frequency_filter.py  # Allele frequency threshold filter
 │   ├── score_loader.py     # CADD/REVEL/SpliceAI TSV file loading
+│   ├── spliceai_db.py       # OpenCRAVAT SQLite SpliceAI backend (--spliceai-db)
 │   └── scoring.py           # Score normalization + composite + prioritization_score
 ├── classification/
 │   ├── acmg.py              # Evidence tag assignment (pathogenic + benign criteria)
@@ -151,6 +152,7 @@ vartriage/
 │   ├── config.py            # All config dataclasses
 │   ├── variant.py           # Variant, AnnotatedVariant, ScoredVariant, ClassifiedVariant, enums
 │   ├── cohort.py            # CohortConfig, CohortVariant, GeneBurden, CohortSummary
+│   ├── resolution.py        # Resolution: FOUND / CONFIRMED_ABSENT / LOOKUP_FAILED for lookups
 │   └── warnings.py          # MissingDataWarning
 ├── data/
 │   ├── acmg_sf_v3.2.txt    # ACMG Secondary Findings gene list (v0.10.0)
@@ -193,7 +195,7 @@ Stages in brackets activate conditionally:
 - **RegionFilter** (`--regions`): restricts to variants overlapping BED intervals.
 - **GeneFilter** (`--gene-list`): post-annotation filter keeping only variants in specified genes.
 - **SecondaryFindingsFilter** (`--secondary-findings`): marks variants in ACMG SF v3.2 genes (`secondary_finding` in JSON output) and keeps them when `--gene-list` would otherwise drop them.
-- **GeneKnowledgeAnnotator** (`--knowledge-dir` or bundled data): enriches variants with OMIM disease associations, ClinGen validity, HPO phenotype terms, gnomAD constraint, and actionability. Filters by inheritance mode and actionability when configured.
+- **GeneKnowledgeAnnotator** (any of `--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir`): enriches variants with OMIM disease associations, ClinGen validity, HPO phenotype terms, gnomAD constraint, and actionability. Filters by inheritance mode and actionability when configured.
 - **PhenotypeBoost** (`--hpo-terms`): applies a multiplicative score boost (1.0-2.0) to variants in genes matching patient HPO phenotype terms.
 
 ## Codon-level consequence calling (v0.8.0+)
@@ -260,7 +262,7 @@ The API package provides an alternative annotation backend that queries remote s
 The `BaseAPIClient` composes rate limiting, circuit breaking, and retry into a single request path shared by all service-specific clients:
 
 - **Rate limiter**: token bucket with configurable per-service limits and daily caps
-- **Circuit breaker**: CLOSED/OPEN/HALF_OPEN state machine, opens after 5 failures in 60s, half-open recovery after 30s
+- **Circuit breaker**: CLOSED/OPEN/HALF_OPEN state machine, opens after 5 consecutive failures, half-open probe after 60 s
 - **Retry**: exponential backoff (1s, 2s, 4s) with Retry-After header parsing
 - **Cache**: SQLite-backed with configurable TTL (7 days default, 30 days for ClinVar, pinned mode for clinical reproducibility)
 

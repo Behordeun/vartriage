@@ -39,9 +39,11 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 | chr22 full annotation (GIAB)   | 50K      | 30 s      | ~670 MB  |
 | chr22 annotation (100K gnomAD) | 130K     | 19.5 s    | 453 MB   |
 
+*Measured on vartriage 0.17.2 and earlier, not re-measured for 1.4.4. The 4M-variant WGS QC row has no recorded source in the repository.*
+
 Reference files are cached after first parse. Subsequent runs load from cache in seconds.
 
-**Validation (v1.2.0 ClinGen eRepo Expert-Panel Benchmark, 15,334 variants including 6,476 expert P/LP; overall pathogenic sensitivity uses 6,476, the Nonsense, Splice-Site and Missense sensitivities use their own class counts of 2,134, 918 and 3,319, PPV uses the 3,344 P/LP calls, kappa uses all 15,334):**
+**Validation (v1.2.0 ClinGen eRepo Expert-Panel Benchmark, 15,334 variants including 6,476 expert P/LP; overall pathogenic sensitivity uses 6,476, the Nonsense, Splice-Site and Missense sensitivities use their own class counts of 2,134, 918 and 3,319, PPV uses the 3,344 P/LP calls, kappa uses all 15,334):** These figures were recorded from one-off scripts that are not in the repository and have not been independently reproduced; see [validation.md](https://github.com/Behordeun/vartriage/blob/main/docs/validation.md).
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
@@ -505,7 +507,7 @@ Stages in brackets are optional and activate based on config.
 composite = (REVEL × 0.5) + (CADD_normalized × 0.3) + (SpliceAI × 0.2)
 ```
 
-CADD normalization: Phred score divided by 99.0 (`CADD_MAX_PHRED`), capped at 1.0. The separate `prioritization_score` field uses the same Phred / 99.0 normalization for non-missense variants. REVEL and SpliceAI are already bounded 0.0–1.0 and used directly without rescaling.
+CADD normalization: Phred score divided by 99.0 (`CADD_MAX_PHRED`), capped at 1.0. The separate `prioritization_score` field is the maximum of the available REVEL, SpliceAI and CADD (Phred / 99.0, capped at 1.0) scores, regardless of consequence. REVEL and SpliceAI are already bounded 0.0–1.0 and used directly without rescaling.
 
 When only two scores are available, weights redistribute proportionally. Single available score is used directly. Falls back to the legacy two-score formula (0.6/0.4) when SpliceAI is not configured.
 
@@ -520,13 +522,16 @@ When only two scores are available, weights redistribute proportionally. Single 
 | PM2           | Supporting  | All population AFs < 0.0001, or absent from gnomAD (population-aware)                                            |
 | PM4           | Moderate    | In-frame insertion/deletion or stop-loss variant in a non-repetitive region                                      |
 | PM5           | Moderate    | Novel missense at amino acid position with known pathogenic missense in ClinVar (requires protein index)         |
-| PP3           | Supporting  | REVEL > 0.644 or SpliceAI > 0.5 on splice-adjacent                                                               |
-| PP3_MODERATE  | Moderate    | REVEL > 0.773 (ClinGen-calibrated)                                                                               |
+| PP3           | Supporting  | REVEL > 0.644, CADD ≥ 22.7 when REVEL is unavailable, or SpliceAI > 0.5 on splice-adjacent                                                               |
+| PP3_MODERATE  | Moderate    | REVEL > 0.773 (ClinGen-calibrated), or CADD ≥ 28.1 when REVEL is unavailable                                                                               |
+| PP3_STRONG    | Strong      | REVEL > 0.932 (ClinGen-calibrated)                                                                               |
 | PP5           | Supporting  | ClinVar Pathogenic without conflicting Benign (basic format, or non-expert review status)                       |
 | PP5_Strong    | Strong      | ClinVar Pathogenic reviewed by an expert panel (extended review-status format)                                  |
 | BA1           | Standalone  | Any population AF > 5% (standalone Benign, overrides all pathogenic evidence)                                    |
 | BS1           | Strong      | Any population AF > 1% (strong benign)                                                                           |
 | BS2           | Strong      | Homozygous in gnomAD for a dominant-disorder gene (observed in healthy controls)                                |
+| BP1           | Supporting  | Missense in a gene where LoF is the established mechanism (requires protein index; not loadable from the CLI)    |
+| BP3           | Supporting  | In-frame indel in a repetitive region (requires a repeat flag in the VCF INFO field)                             |
 | BP4           | Supporting  | REVEL < 0.290 (missense) or CADD < 10 (non-missense)                                                             |
 | BP4_MODERATE  | Moderate    | REVEL < 0.183 (ClinGen-calibrated)                                                                               |
 | BP7           | Supporting  | Synonymous + SpliceAI < 0.1                                                                                      |
@@ -627,7 +632,7 @@ Constructed automatically when `--output-format` is a `clinical-*` value. Requir
 | flag_actionable  | bool            | False    | Add `is_actionable` to output without filtering         |
 | filter_actionable | bool           | False    | Drop variants in non-actionable genes; intergenic variants pass through |
 
-Any non-default field activates the gene-disease linkage pipeline stage.
+The stage is active whenever `PipelineConfig.knowledge` is set. On the CLI, any of `--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir` sets it.
 
 ### MitoConfig
 
@@ -751,7 +756,7 @@ vartriage/
     filter/               # Quality, region, sample, and gene filtering
     annotation/           # Consequence, frequency, ClinVar lookups
     knowledge/            # Gene-disease linkage (OMIM, ClinGen, HPO, constraint)
-    prioritization/       # AF gating + CADD/REVEL/SpliceAI scoring (ScoreLoader)
+    prioritization/       # CADD/REVEL/SpliceAI scoring and ranking (ScoreLoader)
     classification/       # ACMG evidence tagging
     structural/           # SV triage: parser, annotator, scorer, classifier, report
     mito/                 # Mitochondrial: genetic code, heteroplasmy, MITOMAP, classifier

@@ -33,7 +33,7 @@ SCN5A
 
 ## gnomAD
 
-Population allele frequency data. Used by the annotation engine for frequency lookup and by the prioritization engine for the frequency gate.
+Population allele frequency data. Used by the annotation engine for frequency lookup ; the classifier then assigns PM2, BA1 and BS1.
 
 **Required columns:**
 

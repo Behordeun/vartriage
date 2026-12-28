@@ -59,7 +59,7 @@ Fires when all population-specific allele frequencies are below 0.0001. Uses gno
 
 When a variant is confirmed absent from gnomAD (queried and confirmed absent from the database), PM2 fires. Per ACMG/AMP 2015, "absent from controls" satisfies PM2. With gnomAD v4.1.1 covering 730K+ exomes, absence from the database indicates the variant is rare in the general population.
 
-Crucially, unconsulted frequency sources (when `--gnomad` is omitted, annotation is bypassed via `--skip-annotation`, or an external lookup fails) never trigger PM2. In clinical genomics, the absence of evidence must not be conflated with evidence of rarity. Unconsulted or failed lookups leave the frequency state unconfirmed and record `gnomAD` in `missing_data_sources` rather than failing open to PM2.
+Crucially, unconsulted frequency sources (when `--gnomad` is omitted, annotation is not configured, or an external lookup fails) never trigger PM2. In clinical genomics, the absence of evidence must not be conflated with evidence of rarity. Unconsulted or failed lookups leave the frequency state unconfirmed and record `gnomAD` in `missing_data_sources` rather than failing open to PM2.
 
 PM2 is applied at Supporting strength (one point), following the ClinGen SVI 2020 recommendation. Absence from population databases is weak standalone evidence, so it contributes Supporting rather than Moderate weight. The strength is the committed default in `EVIDENCE_STRENGTH_MAP` and can be overridden per call through the point engine's `strength_overrides` parameter where a gene-specific VCEP specification applies.
 
@@ -73,7 +73,7 @@ Missense variant in a functionally constrained gene region.
 
 Fires for a missense variant when the gene's gnomAD missense constraint marks it as missense-constrained (mis_z > 3.09). This is a gene-level proxy for a critical functional domain, not a domain annotation. When gene constraint data is unavailable, `gnomAD_constraint` is recorded as a missing source.
 
-**Required data:** gnomAD gene constraint (bundled gene knowledge data).
+**Required data:** gnomAD gene constraint (gene knowledge data, enabled by `--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir`).
 
 ### PM4 (Moderate)
 
@@ -152,7 +152,7 @@ Allele frequency is above 5% in any gnomAD population.
 
 This is standalone evidence: BA1 alone classifies a variant as Benign without needing any other criteria. It represents a hard frequency ceiling above which pathogenicity is implausible for Mendelian disease. BA1 overrides unconditionally: when BA1 fires, the classification is Benign regardless of any co-occurring pathogenic evidence (PVS1, PM2, etc.). This override is applied before conflict detection in the combining rules.
 
-Uses population-specific frequencies. If any single population (AFR, AMR, ASJ, EAS, FIN, NFE, SAS) or global AF exceeds 5%, BA1 fires.
+Uses population-specific frequencies. If the highest population-specific AF (AFR, AMR, ASJ, EAS, FIN, NFE, SAS) exceeds 5%, BA1 fires. The global AF is used only when no population-specific value exists.
 
 **Required data:** gnomAD allele frequencies.
 
@@ -240,7 +240,7 @@ Fires when:
 
 The logic: a synonymous change that doesn't affect splicing has no plausible mechanism of pathogenicity.
 
-**Required data:** SpliceAI scores. When unavailable, BP7 is not assigned and "SpliceAI" is recorded as missing.
+**Required data:** SpliceAI scores. When unavailable, BP7 is not assigned.
 
 ## Combining rules
 
@@ -341,8 +341,7 @@ vartriage \
   --gene-annotation gencode.v44.gtf \
   --gnomad gnomad.v4.sites.tsv \
   --clinvar clinvar.tsv \
-  --revel-scores revel.tsv \
-  --clinvar-protein-index clinvar_protein_index.tsv
+  --revel-scores revel.tsv
 ```
 
 ### Python API
@@ -370,7 +369,7 @@ for classified in classifier.classify(scored_variants):
 
 ### Without the protein index
 
-When no protein index is provided, PS1 and PM5 are simply omitted. The classifier records "ClinVar_protein_index" in `missing_data_sources` for any missense variant that could have been evaluated. BP1 also requires the protein index.
+When no protein index is provided, PS1 and PM5 are simply omitted. The classifier records "ClinVar_protein_index" in `missing_data_sources` for any missense variant that could have been evaluated. BP1 also requires the protein index. The CLI has no flag for it, so in CLI runs PS1, PM5 and BP1 do not fire; load it through `ACMGClassifier(protein_index=...)` in the Python API.
 
 ## gnomAD API for population frequencies
 
@@ -455,11 +454,11 @@ Common missing data patterns:
 | Missing source | Criteria affected | How to resolve |
 | -------------- | ----------------- | -------------- |
 | gnomAD | PM2, BA1, BS1 | Provide gnomAD frequencies (local or API) |
-| gnomAD_constraint | PVS1 strength, PM1 | Provide gene knowledge data (--knowledge-dir or bundled) |
+| gnomAD_constraint | PM1 | Provide gene knowledge data (`--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir`) |
 | gnomAD_homozygotes | BS2 | Provide gnomAD homozygote counts (nhomalt / AC_Hom) |
 | transcript_structure | PVS1 NMD-escape downgrade | Provide the GTF annotation (loaded for consequence calling) |
 | REVEL | PP3, BP4 | Provide REVEL scores TSV |
-| SpliceAI | PVS1 (splice), PP3 (splice), BP7 | Provide SpliceAI scores TSV |
+| SpliceAI | PVS1 (splice), PP3 (only when no REVEL, SpliceAI or CADD score exists) | Provide SpliceAI scores TSV |
 | ClinVar | PP5 | Provide ClinVar annotation file |
 | ClinVar_protein_index | PS1, PM5 | Generate and provide the protein index |
 | codon_resolution | PS1, PM5 | Provide reference FASTA |
@@ -478,7 +477,7 @@ When both pathogenic and benign evidence criteria are present for the same varia
 
 **PP5 review status:** ClinVar entries vary in review quality, from expert-panel assertions to single-submitter claims. When the ClinVar reference supplies a review status, PP5 strength tracks it (expert panel to Strong, no-criteria does not fire); see the PP5 section. The library stores a single assertion per variant, so a variant with genuinely conflicting multi-lab interpretations is represented by whichever assertion the reference file provides.
 
-**Disease-specific thresholds:** PM2, BA1, and BS1 use fixed population-frequency thresholds by default. When disease-aware thresholds are enabled and the gene-disease knowledge base supplies an inheritance mode, the gates are selected per variant: a dominant disorder uses stricter thresholds (BA1 at 0.001, BS1 at 0.0003, PM2 at 0.00001) than a recessive one (BA1 at 0.05, BS1 at 0.01, PM2 at 0.0001). A gene with no known inheritance mode uses the fixed defaults.
+**Disease-specific thresholds:** PM2, BA1, and BS1 use fixed population-frequency thresholds by default. When disease-aware thresholds are enabled (`PipelineConfig(use_disease_thresholds=True)`; there is no CLI flag) and the gene-disease knowledge base supplies an inheritance mode, the gates are selected per variant: a dominant disorder uses stricter thresholds (BA1 at 0.001, BS1 at 0.0003, PM2 at 0.00001) than a recessive one (BA1 at 0.05, BS1 at 0.01, PM2 at 0.0001). A gene with no known inheritance mode uses the fixed defaults.
 
 ## References
 

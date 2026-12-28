@@ -233,7 +233,7 @@ with VCFParser(Path("input.vcf.gz")) as parser:
 
 ## 9. Generate a clinical report
 
-When you need a structured, sign-off-ready document for clinical review, use the clinical report output format. This produces a report with per-variant evidence narratives, ACMG criteria explanations, and a JSON audit trail.
+When you need a structured document for expert review, use the clinical report output format. This produces a report with per-variant evidence narratives, ACMG criteria explanations, and a JSON audit trail.
 
 ### CLI
 
@@ -344,7 +344,7 @@ vartriage \
 
 ### Inspecting the audit trail
 
-The `.audit.json` sidecar captures everything needed to reproduce the analysis:
+The `.audit.json` sidecar records the report settings, pipeline version, platform, reference file checksums and a per-variant decision log:
 
 ```python
 import json

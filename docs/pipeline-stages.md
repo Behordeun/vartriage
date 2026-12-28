@@ -14,7 +14,7 @@ Stages in brackets are optional. They activate based on configuration:
 - `RegionFilter` activates with `--regions`
 - `GeneFilter` activates with `--gene-list`
 - `SecondaryFindingsFilter` activates with `--secondary-findings`
-- `GeneKnowledgeAnnotator` activates with `--knowledge-dir` or when bundled knowledge data is present
+- `GeneKnowledgeAnnotator` activates when any of `--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir` is given (bundled data is used unless `--knowledge-dir` overrides it)
 - `PhenotypeBoost` activates with `--hpo-terms`
 
 Each stage consumes an iterator and yields an iterator. Only one batch lives in memory at a time.
@@ -34,7 +34,7 @@ Runs before annotation to assess whether the input sample is biologically plausi
 - Single streaming pass, no annotation lookups, no random access (O(N) time, O(contigs) memory)
 - Validates Ti/Tv, het/hom, variant count, and ins/del against the assay-specific preset (`wgs`, `wes`, `panel`)
 - Het/hom requires a sample; single-sample VCFs auto-detect it
-- Metrics with no data (no indels, no genotype calls) are reported but excluded from the verdict
+- Metrics with no data (no indels, no genotype calls) are reported as WARN and can raise the overall verdict to WARN
 - With `--strict-qc`, a FAIL verdict halts the pipeline with exit code 3 before annotation
 - Without `--strict-qc`, WARN and FAIL are logged and the pipeline proceeds
 
@@ -211,7 +211,7 @@ When gnomAD data includes per-population columns (AFR, AMR, ASJ, EAS, FIN, NFE, 
 **Missing data handling:**
 
 - Variant queried in gnomAD and not found: `allele_frequency=None`, `frequency_unknown=True`, `frequency_state=CONFIRMED_ABSENT`, emits `MissingDataWarning`.
-- Variant unconsulted (gnomAD reference omitted or `--skip-annotation`): `allele_frequency=None`, `frequency_unknown=False`, `frequency_state=None`, records `gnomAD` in missing sources and does not fire PM2.
+- Variant unconsulted (gnomAD reference omitted or annotation not configured): `allele_frequency=None`, `frequency_unknown=False`, `frequency_state=None`, records `gnomAD` in missing sources and does not fire PM2.
 - Remote gnomAD lookup failed (network error or open circuit breaker): `allele_frequency=None`, `frequency_unknown=False`, `frequency_state=LOOKUP_FAILED`, emits `MissingDataWarning(reason="lookup_failed")`, does not fire PM2.
 - Variant not in ClinVar: `clinvar_assertion=None`, `clinvar_unknown=True`, emits `MissingDataWarning`.
 
@@ -382,7 +382,7 @@ Serializes classified variants to JSON, CSV, PDF, or clinical report formats.
 
 **Class:** `ClinicalReportGenerator`
 
-Produces structured, sign-off-ready clinical variant reports from ClassifiedVariant data. Activated when `--output-format` is `clinical-html`, `clinical-pdf`, or `clinical-docx`.
+Produces structured clinical-style variant reports (research use only) with a reviewer sign-off block from ClassifiedVariant data. Activated when `--output-format` is `clinical-html`, `clinical-pdf`, or `clinical-docx`.
 
 **Input:** Iterator of `ClassifiedVariant` + `ClinicalReportConfig` + output path.
 
