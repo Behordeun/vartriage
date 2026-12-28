@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+
+- **Reproducible Stage 3 benchmark**: `scripts/reproduce_benchmark.py` checks every input against the SHA-256 hashes in `validation/benchmark_lock.json`, runs the 18,166-variant benchmark and writes `metrics.json` and `manifest.json`. The manifest records the vartriage version from the installed package and from `pyproject.toml`, the git commit and tree state, package versions, input hashes and the command line. The counts are compared with `validation/expected_stage3.json`, and the script exits non-zero when any count differs. `scripts/fetch_benchmark_references.py` downloads the pinned references, resumes interrupted transfers and accepts a file only when its byte size and SHA-256 match. The truth set (`validation/truth_set/`) and the gene knowledge files (`validation/knowledge/`) are now committed. See [Reproducing the benchmarks](reproducing-benchmarks.md).
+
+### Fixed
+
+- **Bundle registry checksums**: the REVEL v1.3 and GENCODE v46 entries now carry the real byte size and SHA-256 of their archives. The checksum fields were empty, so `--strict-checksums` could not verify these two downloads and the size values were placeholders.
+
+### Documentation
+
+- **Stage 3 benchmark figures**: the documented figures were recorded at v1.4.0 and no longer matched the code. The correction to minus-strand codon resolution released in v1.4.1 changes them: sensitivity is 0.517 (was 0.492) and PPV 0.999 (6 false positives in 6,488 pathogenic calls, was 8 in 6,175). The benign side was also understated. The recorded run read gnomAD frequencies from a shared cache holding empty entries from releases that queried exomes only, which skipped the genomes fallback for 1,175 truth variants. With an empty cache, specificity is 0.997 (2,240 true negatives, was 1,356) and NPV 0.270. The v1.4.0 figures are kept under the historical runs with that caveat. The gene knowledge files used by the benchmark are a 22-gene seed set plus the gnomAD constraint table, and the docs now say so.
+
 ## [1.4.4] - 2026-12-28
 
 ### Fixed
