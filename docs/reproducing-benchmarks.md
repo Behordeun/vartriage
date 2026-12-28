@@ -13,7 +13,7 @@ The Stage 3 benchmark runs 18,166 expert-curated ClinVar variants through the fu
 | Gene knowledge files | Committed in `validation/knowledge/` | SHA-256 of each file |
 | gnomAD v4.1.1 frequencies | Public gnomAD release, read by HTTP range query | Preset name `gnomad-v4-grch38` |
 
-The gene knowledge files change the result. A run with only the gnomAD constraint table gave 6,483 true positives and 1,230 true negatives instead of 6,482 and 1,381, so keep the committed files as they are.
+The gene knowledge files change the result. In a run on a shared cache, dropping every file except the gnomAD constraint table changed the counts (6,483 true positives instead of 6,482, and 151 fewer true negatives), so keep the committed files as they are.
 
 ## Run it
 
@@ -50,7 +50,7 @@ The script exits with one of these codes:
 
 `metrics.json` holds the PPV, sensitivity, specificity and NPV with Wilson intervals, the confusion matrix and the raw counts. `manifest.json` sits next to it and records the vartriage version from the installed package and from `pyproject.toml`, the git commit and whether the tree had uncommitted changes, the Python and package versions, the SHA-256 of each input, the lock file hash, the command line and the run time.
 
-Counts are compared exactly. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs, so a difference of one variant is a change in behaviour. The expected figures for v1.4.4 are TP 6,482, FP 6, TN 1,381 and FN 6,063.
+Counts are compared exactly. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs, so a difference of one variant is a change in behaviour. The expected figures for v1.4.4 are TP 6,482, FP 6, TN 2,240 and FN 6,063.
 
 ## When the counts change on purpose
 

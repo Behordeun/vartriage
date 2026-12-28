@@ -16,7 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Documentation
 
-- **Stage 3 benchmark figures**: the documented figures were recorded at v1.4.0 and no longer matched the code. The correction to minus-strand codon resolution released in v1.4.1 changes them: sensitivity is 0.517 (was 0.492), PPV 0.999 (6 false positives in 6,488 pathogenic calls, was 8 in 6,175), specificity 0.996 and NPV 0.186. Re-running the v1.4.0 tag reproduces the old counts exactly, and bisecting the commits between v1.4.0 and v1.4.4 attributes the whole difference to that one change. The v1.4.0 figures are kept under the historical runs. The gene knowledge files used by the benchmark are a 22-gene seed set plus the gnomAD constraint table, and the docs now say so.
+- **Stage 3 benchmark figures**: the documented figures were recorded at v1.4.0 and no longer matched the code. The correction to minus-strand codon resolution released in v1.4.1 changes them: sensitivity is 0.517 (was 0.492) and PPV 0.999 (6 false positives in 6,488 pathogenic calls, was 8 in 6,175). The benign side was also understated. The recorded run read gnomAD frequencies from a shared cache holding empty entries from releases that queried exomes only, which skipped the genomes fallback for 1,175 truth variants. With an empty cache, specificity is 0.997 (2,240 true negatives, was 1,356) and NPV 0.270. The v1.4.0 figures are kept under the historical runs with that caveat. The gene knowledge files used by the benchmark are a 22-gene seed set plus the gnomAD constraint table, and the docs now say so.
 
 ## [1.4.4] - 2026-12-28
 
