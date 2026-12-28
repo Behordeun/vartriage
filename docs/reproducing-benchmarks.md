@@ -43,7 +43,7 @@ The script exits with one of these codes:
 
 | Code | Meaning |
 | --- | --- |
-| 0 | The run finished and every count matches `validation/expected_stage3.json` |
+| 0 | The run finished and every count matches the selected benchmark's expected file (`validation/expected_stage3.json` or `validation/expected_erepo.json`) |
 | 1 | Bad or missing arguments, a missing expected-counts file or a pipeline error |
 | 2 | An input is missing or its SHA-256 differs from the lock |
 | 3 | The run finished but the counts differ from the expected values |

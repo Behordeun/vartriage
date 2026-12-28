@@ -478,3 +478,12 @@ def test_expected_erepo_counts_are_consistent_with_the_confusion_matrix() -> Non
     assert counts["tp"] + counts["fn"] == positive_truth
     assert tier["expert_vus_matched"] == vus_truth
     assert tier["called_p_lp"] + tier["called_vus"] + tier["called_b_lb"] == vus_truth
+
+
+def test_compare_with_expected_flags_a_kappa_change() -> None:
+    expected = {"truth_total": 1, "counts": {}, "cohen_kappa": 0.1172}
+    observed = {**expected, "cohen_kappa": 0.1180}
+
+    differences = repro.compare_with_expected(observed, expected)
+
+    assert [d.split(":")[0] for d in differences] == ["cohen_kappa"]

@@ -43,7 +43,7 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 
 Reference files are cached after first parse. Subsequent runs load from cache in seconds.
 
-**Validation (v1.5.0, ClinVar expert-panel benchmark):** 22,113 ClinVar expert-panel and practice-guideline variants from the 2026-09-28 release (12,545 expert P/LP, 5,621 expert B/LB, 3,947 expert VUS), run through the full pipeline from pinned inputs. Two runs from an empty cache gave identical results, and `scripts/reproduce_benchmark.py run --benchmark erepo` reruns it and checks every count ([Reproducing the benchmarks](docs/reproducing-benchmarks.md)).
+**Validation (v1.5.0, ClinVar expert-panel benchmark):** 22,113 ClinVar expert-panel and practice-guideline variants from the 2026-09-28 release (12,545 expert P/LP, 5,621 expert B/LB, 3,947 expert VUS), run through the full pipeline from pinned inputs. Two runs from an empty cache gave identical results. `scripts/reproduce_benchmark.py run --benchmark erepo --references-dir <dir> --out-dir <dir>` reruns it and checks every count ([Reproducing the benchmarks](docs/reproducing-benchmarks.md)).
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
@@ -178,7 +178,7 @@ vartriage cohort --manifest samples.tsv --output cohort_results/ \
 
 | Flag               | Default | Description                                                |
 | ------------------ | ------- | ---------------------------------------------------------- |
-| `--min-recurrence` | 2       | Exclude variants seen fewer times than this threshold      |
+| `--min-recurrence` | 2       | Exclude variants seen in fewer samples, except singletons, which are kept unless `--no-singletons` is set. A value above 2 requires `--no-singletons` |
 | `--max-af`         | 0.05    | Exclude variants above this population frequency           |
 | `--no-singletons`  | false   | Drop variants seen in only one sample                      |
 | `--parallel`       | false   | Process samples concurrently                               |

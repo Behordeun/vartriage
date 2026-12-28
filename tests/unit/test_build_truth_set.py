@@ -178,3 +178,46 @@ class TestTruthSetFiltering:
         assert provenance["reference"] == "GRCh38"
         assert provenance["filters"]["conflicting_excluded"] is True
         assert provenance["counts"]["truth_set_size"] == 1
+
+
+def test_include_vus_keeps_expert_vus_as_a_third_tier(
+    tmp_path: Path, fasta: Path
+) -> None:
+    clinvar = _clinvar_vcf(
+        tmp_path,
+        [
+            _row("1", 10, "A", "C", "Pathogenic", "reviewed_by_expert_panel"),
+            _row(
+                "1", 20, "C", "G", "Uncertain_significance", "reviewed_by_expert_panel"
+            ),
+        ],
+    )
+
+    two_tier = build_truth_set(clinvar, tmp_path / "two", fasta)
+    three_tier = build_truth_set(clinvar, tmp_path / "three", fasta, include_vus=True)
+
+    assert (two_tier.positive, two_tier.vus) == (1, 0)
+    assert (three_tier.positive, three_tier.vus) == (1, 1)
+    labels = (tmp_path / "three" / "truth_labels.tsv").read_text().splitlines()[1:]
+    assert [line.split("\t")[-1] for line in labels] == ["positive", "vus"]
+
+
+def test_failed_build_leaves_no_truth_files_behind(
+    tmp_path: Path, fasta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import scripts.build_truth_set as builder
+
+    clinvar = _clinvar_vcf(
+        tmp_path, [_row("1", 10, "A", "C", "Pathogenic", "reviewed_by_expert_panel")]
+    )
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(builder, "_write_record", fail)
+    out = tmp_path / "truth"
+
+    with pytest.raises(OSError, match="disk full"):
+        builder.build_truth_set(clinvar, out, fasta)
+
+    assert sorted(p.name for p in out.iterdir()) == [], "no partial or final files"

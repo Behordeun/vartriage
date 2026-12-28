@@ -252,7 +252,42 @@ def build_truth_set(
 
     vcf_out = out_dir / "truth_set.vcf"
     labels_out = out_dir / "truth_labels.tsv"
+    # Write to temporary names and rename at the end, so an interrupted build
+    # never leaves a truncated truth set under the final names.
+    vcf_tmp = out_dir / "truth_set.vcf.partial"
+    labels_tmp = out_dir / "truth_labels.tsv.partial"
 
+    try:
+        _write_truth_files(
+            clinvar_path,
+            fasta_path,
+            normalizer,
+            counters,
+            include_vus,
+            vcf_tmp,
+            labels_tmp,
+        )
+    except BaseException:
+        vcf_tmp.unlink(missing_ok=True)
+        labels_tmp.unlink(missing_ok=True)
+        raise
+    vcf_tmp.replace(vcf_out)
+    labels_tmp.replace(labels_out)
+
+    _write_provenance(clinvar_path, out_dir, counters, include_vus)
+    return counters
+
+
+def _write_truth_files(
+    clinvar_path: Path,
+    fasta_path: Path,
+    normalizer: VariantNormalizer,
+    counters: _Counters,
+    include_vus: bool,
+    vcf_out: Path,
+    labels_out: Path,
+) -> None:
+    """Stream the ClinVar VCF and write the truth VCF and labels TSV."""
     with (
         _open_maybe_gzip(clinvar_path) as source,
         open(vcf_out, "w", encoding="utf-8") as vcf_fh,
@@ -297,9 +332,6 @@ def build_truth_set(
                 info.get("CLNREVSTAT", ""),
             )
             _increment_label_counter(counters, label)
-
-    _write_provenance(clinvar_path, out_dir, counters, include_vus)
-    return counters
 
 
 def _write_provenance(

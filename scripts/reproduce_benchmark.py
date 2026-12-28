@@ -56,6 +56,7 @@ EXACT_FIELDS: tuple[str, ...] = (
     "unmatched_truth",
     "counts",
     "confusion",
+    "cohen_kappa",
     "vus_tier",
     "by_consequence",
 )
@@ -475,6 +476,8 @@ def command_rebuild_truth(args: argparse.Namespace) -> int:
             str(archive),
             "--out-dir",
             str(rebuild_dir),
+            "--fasta",
+            str(args.references_dir / lock["references"]["genome_fasta"]["file"]),
             *args.spec.builder_flags,
         ],
         check=False,
@@ -572,6 +575,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_benchmark(rebuild)
     rebuild.add_argument("--work-dir", type=Path, required=True)
+    rebuild.add_argument(
+        "--references-dir",
+        type=Path,
+        default=PROJECT_ROOT / "data" / "references",
+        help="Directory holding the pinned GRCh38 FASTA used for normalisation.",
+    )
     rebuild.add_argument("--lock", type=Path, default=DEFAULT_LOCK)
     rebuild.set_defaults(handler=command_rebuild_truth)
     return parser
