@@ -3,7 +3,7 @@
 This document describes how to validate vartriage against benchmark datasets and details its benchmark performance (research use only; not validated for clinical use). Three validation datasets are evaluated, with different cohorts, data sources and sizes. Numbers from one are not comparable with numbers from another:
 
 1. **ClinVar Expert-Panel (eRepo) Benchmark** — measuring multi-tier ACMG classification concordance, pathogenic sensitivity, missense sensitivity, positive predictive value (PPV), and Cohen's $\kappa$ against expert consensus.
-2. **Stage 3 Full-Genome ClinVar Benchmark (v1.4.0)** — 18,166 expert-curated ClinVar variants (12,545 pathogenic, 5,621 benign) run through the full pipeline with remote gnomAD, genome-wide REVEL and GENCODE v46.
+2. **Stage 3 Full-Genome ClinVar Benchmark (v1.4.4)** — 18,166 expert-curated ClinVar variants (12,545 pathogenic, 5,621 benign) run through the full pipeline with remote gnomAD, genome-wide REVEL and GENCODE v46.
 3. **GIAB chr22 Benchmark** — genomic-scale validation measuring specificity, execution footprint, and runtime characteristics on whole-genome sequencing data.
 
 ## Headline Benchmark: ClinVar eRepo (v1.2.0 Shipped Release)
@@ -80,70 +80,83 @@ Historically, automated benign classification was constrained by missing benign 
 
 ---
 
-## Stage 3 Full-Genome Validation Benchmark (v1.4.0 Release)
+## Stage 3 Full-Genome Validation Benchmark (v1.4.4)
 
-The v1.4.0 full-genome validation reflects the end-to-end VarTriage pipeline evaluated over the frozen genome-wide ClinVar truth set ($n = 18,166$ variants on GRCh38, covering 11,896 SNVs and 6,270 Indels on chr1-7, chr9-22, chrX and chrM; the truth set contains no chr8 or chrY variants). The evaluation ran with GENCODE v46 transcript annotation, genome-wide REVEL scores, gnomAD v4.1.1 composite remote frequency resolution (`gnomad-v4-grch38` exomes + genomes fallback), and ClinGen gene-disease knowledge linkage (`knowledge_full`).
+The Stage 3 benchmark runs the end-to-end VarTriage pipeline over a frozen genome-wide ClinVar truth set ($n = 18,166$ variants on GRCh38, covering 11,896 SNVs and 6,270 Indels on chr1-7, chr9-22, chrX and chrM; the truth set contains no chr8 or chrY variants). The truth set is rebuilt from the ClinVar release of 2026-09-28 and committed under `validation/truth_set/`. The run uses GENCODE v46 transcript annotation, the GRCh38 primary assembly FASTA, genome-wide REVEL v1.3 scores, gnomAD v4.1.1 composite remote frequency resolution (`gnomad-v4-grch38`, exomes with a genomes fallback) and the gene knowledge files in `validation/knowledge/` (a seed set of 22 genes for ClinGen validity, HPO and OMIM (15 for actionability), plus gnomAD v4.0 constraint metrics for all genes). Every input is pinned by SHA-256 in `validation/benchmark_lock.json`, and [Reproducing the benchmarks](reproducing-benchmarks.md) gives the commands that rerun it and check the counts against `validation/expected_stage3.json`.
 
 All metrics are computed with two-sided 95% Wilson score confidence intervals:
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
-| Positive Predictive Value (PPV) | **0.999** | [0.997, 0.999] | 6,175 |
-| Specificity | **0.994** | [0.988, 0.997] | 1,364 |
-| Pathogenic Sensitivity | **0.492** | [0.483, 0.500] | 12,545 |
-| Negative Predictive Value (NPV) | **0.175** | [0.167, 0.184] | 7,734 |
-| Cohen's $\kappa$ (unweighted, 5-tier) | **0.024** | —* | 18,166 |
+| Positive Predictive Value (PPV) | **0.999** | [0.998, 1.000] | 6,488 |
+| Specificity | **0.996** | [0.991, 0.998] | 1,387 |
+| Pathogenic Sensitivity | **0.517** | [0.508, 0.525] | 12,545 |
+| Negative Predictive Value (NPV) | **0.186** | [0.177, 0.195] | 7,444 |
+| Cohen's $\kappa$ (unweighted, 5-tier) | **0.023** | n/a* | 18,166 |
 
 *\* $\kappa$ is an inter-rater agreement coefficient rather than a binomial proportion; Wilson score confidence intervals do not apply.*
 
-PPV and specificity are computed over resolved calls only: the 10,578 VUS calls (6,321 on pathogenic truth, 4,257 on benign truth) are in neither denominator. Read them together with the sensitivity of 0.492 and a benign recall of 24.1% (1,356 of 5,621 benign truth variants called Benign or Likely Benign). The run did not record whether a reference FASTA was passed to the pipeline.
+PPV and specificity are computed over resolved calls only: the 10,268 VUS calls (6,034 on pathogenic truth, 4,234 on benign truth) are in neither denominator. Read them together with the sensitivity of 0.517 and a benign recall of 24.6% (1,381 of 5,621 benign truth variants called Benign or Likely Benign). Two runs of this configuration on the same machine gave identical counts, and the v1.4.0 code reproduced its own recorded figures exactly (see the historical runs below). The gnomAD exomes release has no chrM file, so the 127 mitochondrial truth variants carry no population frequency in this run.
 
 ### Confusion Matrix & Classification Breakdown
 
 | VarTriage \ Truth | Pathogenic | Benign | Total Calls |
 | --- | --- | --- | --- |
-| **Pathogenic** | 30 | 0 | 30 |
-| **Likely Pathogenic** | 6,137 | 8 | 6,145 |
-| **VUS (Held)** | 6,321 | 4,257 | 10,578 |
-| **Likely Benign** | 57 | 756 | 813 |
-| **Benign** | 0 | 600 | 600 |
+| **Pathogenic** | 8 | 0 | 8 |
+| **Likely Pathogenic** | 6,474 | 6 | 6,480 |
+| **VUS (Held)** | 6,034 | 4,234 | 10,268 |
+| **Likely Benign** | 29 | 778 | 807 |
+| **Benign** | 0 | 603 | 603 |
 | **Total Truth** | 12,545 | 5,621 | 18,166 |
 
 ### Metric Derivations & VUS Handling
 
 For a triage pre-filter, variants fall into three operational categories: **actionable pathogenic** (Pathogenic / Likely Pathogenic), **indeterminate / held** (VUS), and **benign** (Benign / Likely Benign). The benchmark harness reports metrics based on explicit definitions of true and false calls:
 
-- **Positive Predictive Value (PPV = 0.999, $n = 6,175$)**:
-  $$\text{PPV} = \frac{\text{TP}}{\text{TP} + \text{FP}} = \frac{30 + 6,137}{(30 + 6,137) + (0 + 8)} = \frac{6,167}{6,175} = 0.9987$$
-  Of all variants classified as Pathogenic or Likely Pathogenic, 99.87% are verified true pathogenic variants (only 8 false positives).
+- **Positive Predictive Value (PPV = 0.999, $n = 6,488$)**:
+  $$\text{PPV} = \frac{\text{TP}}{\text{TP} + \text{FP}} = \frac{8 + 6,474}{(8 + 6,474) + (0 + 6)} = \frac{6,482}{6,488} = 0.9991$$
+  Of all variants classified as Pathogenic or Likely Pathogenic, 99.91% are expert-curated pathogenic variants (6 false positives).
 
-- **Specificity (0.994, $n = 1,364$)**:
-  $$\text{Specificity} = \frac{\text{TN}}{\text{TN} + \text{FP}} = \frac{756 + 600}{(756 + 600) + 8} = \frac{1,356}{1,364} = 0.9941$$
-  Evaluated across all definitive benign classifications ($B / LB$) plus false-positive pathogenic classifications ($FP = 8$).
+- **Specificity (0.996, $n = 1,387$)**:
+  $$\text{Specificity} = \frac{\text{TN}}{\text{TN} + \text{FP}} = \frac{778 + 603}{(778 + 603) + 6} = \frac{1,381}{1,387} = 0.9957$$
+  Evaluated across all definitive benign classifications ($B / LB$) plus false-positive pathogenic classifications ($FP = 6$).
 
-- **Pathogenic Sensitivity (0.492, $n = 12,545$)**:
-  $$\text{Sensitivity} = \frac{\text{TP}}{\text{Total Positive Truth}} = \frac{6,167}{12,545} = 0.4916$$
-  Here, non-detected pathogenic variants ($FN = 6,378$) consist of $6,321$ variants held at VUS and $57$ variants classified as Likely Benign.
+- **Pathogenic Sensitivity (0.517, $n = 12,545$)**:
+  $$\text{Sensitivity} = \frac{\text{TP}}{\text{Total Positive Truth}} = \frac{6,482}{12,545} = 0.5167$$
+  Here, non-detected pathogenic variants ($FN = 6,063$) consist of $6,034$ variants held at VUS and $29$ variants classified as Likely Benign.
 
-- **Negative Predictive Value (Harness $\text{NPV} = 0.175, n = 7,734$ vs. Resolved Benign $\text{PV} = 0.960, n = 1,413$)**:
+- **Negative Predictive Value (Harness $\text{NPV} = 0.186, n = 7,444$ vs. Resolved Benign $\text{PV} = 0.979, n = 1,410$)**:
   In the automated benchmark runner, negative predictive value is defined conservatively as:
-  $$\text{NPV}_{\text{harness}} = \frac{\text{TN}}{\text{TN} + \text{FN}} = \frac{1,356}{1,356 + 6,378} = \frac{1,356}{7,734} = 0.1753$$
-  Because the automated test harness includes all uncalled pathogenic variants held at VUS ($6,321$) in the false-negative pool ($FN = 6,378$), the harness NPV ($17.5\%$) reflects sensitivity holding rather than misclassification.
+  $$\text{NPV}_{\text{harness}} = \frac{\text{TN}}{\text{TN} + \text{FN}} = \frac{1,381}{1,381 + 6,063} = \frac{1,381}{7,444} = 0.1855$$
+  Because the automated test harness includes all uncalled pathogenic variants held at VUS ($6,034$) in the false-negative pool ($FN = 6,063$), the harness NPV ($18.6\%$) reflects sensitivity holding rather than misclassification.
 
-  When evaluated on **resolved benign calls** (Benign and Likely Benign, $n = 1,413$ total calls):
-  $$\text{Benign Predictive Value} = \frac{\text{TN}}{\text{TN} + \text{Directional FN}} = \frac{1,356}{1,356 + 57} = \frac{1,356}{1,413} = 0.9597 \; (96.0\%)$$
-  Only $57$ true-positive variants ($0.45\%$ of positive truth) received a Likely Benign classification (zero received Benign), while $1,356$ were concordant benign.
+  When evaluated on **resolved benign calls** (Benign and Likely Benign, $n = 1,410$ total calls):
+  $$\text{Benign Predictive Value} = \frac{\text{TN}}{\text{TN} + \text{Directional FN}} = \frac{1,381}{1,381 + 29} = \frac{1,381}{1,410} = 0.9794 \; (97.9\%)$$
+  Only $29$ pathogenic truth variants ($0.23\%$ of positive truth) received a Likely Benign classification (zero received Benign), while $1,381$ were concordant benign.
 
 ### Clinical Takeaways
 
-1. **Low false discovery rate (0.13%)**: Across 6,175 total pathogenic calls (Pathogenic and Likely Pathogenic), 8 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.87\%$, so the false discovery rate is $1 - \text{PPV} = 0.13\%$). This is agreement with ClinVar assertions, not a clinical error rate. The false-positive rate among resolved benign calls is $8 / 1{,}364 = 0.59\%$ (specificity 99.4%, below).
-2. **High Specificity (99.4%)**: Of the resolved benign calls, 1,356 out of 1,364 were concordant ($\text{Specificity} = 99.41\%$), demonstrating the precision of population frequency ceilings (BA1/BS1) and the calibrated computational benign rules.
-3. **Computational Triage Ceiling (49.2% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS follows from the point arithmetic. It is not a clinical validation. Over 99.1% of truth-positive non-calls (6,321 of 6,378) were held at VUS rather than misclassified as benign.
-4. **Understanding Cohen's $\kappa$ = 0.024 in Genome-Wide Truth Sets**: Unweighted Cohen's $\kappa$ measures chance-corrected categorical agreement across all 5 discrete ACMG tiers. In the Stage 3 cohort ($n = 18,166$), the truth set is composed exclusively of definitive ClinVar assertions (Pathogenic and Benign), with zero truth variants labeled VUS. Because VarTriage operates as a research-use computational pre-filter that intentionally holds unverified missense and non-coding variants at VUS ($10,578$ total VUS calls: $6,321$ on positive truth, $4,257$ on negative truth), unweighted $\kappa$ penalizes every single VUS hold as a complete disagreement. Compared to the curated eRepo panel ($\kappa = 0.135$, where clinical panels enrich for well-characterized LoF variants), the full-genome truth set spans a broader spectrum of uncurated and non-coding variants, naturally expanding the VUS holding pool. As shown by the $99.9\%$ PPV and $99.4\%$ Specificity, directional misclassifications remain near zero ($0.13\%$ FP and $0.45\%$ directional FN).
+1. **Low false discovery rate (0.09%)**: Across 6,488 total pathogenic calls (Pathogenic and Likely Pathogenic), 6 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.91\%$, so the false discovery rate is $1 - \text{PPV} = 0.09\%$). This is agreement with ClinVar assertions, not a clinical error rate. The false-positive rate among resolved benign calls is $6 / 1{,}387 = 0.43\%$ (specificity 99.6%, below).
+2. **High Specificity (99.6%)**: Of the resolved benign calls, 1,381 out of 1,387 were concordant ($\text{Specificity} = 99.57\%$), reflecting the population frequency ceilings (BA1/BS1) and the calibrated computational benign rules.
+3. **Computational Triage Ceiling (51.7% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS follows from the point arithmetic. It is not a clinical validation. Over 99.5% of truth-positive non-calls (6,034 of 6,063) were held at VUS rather than misclassified as benign.
+4. **Understanding Cohen's $\kappa$ = 0.023 in Genome-Wide Truth Sets**: Unweighted Cohen's $\kappa$ measures chance-corrected categorical agreement across all 5 discrete ACMG tiers. In the Stage 3 cohort ($n = 18,166$), the truth set is composed exclusively of definitive ClinVar assertions (Pathogenic and Benign), with zero truth variants labeled VUS. Because VarTriage operates as a research-use computational pre-filter that intentionally holds unverified missense and non-coding variants at VUS ($10,268$ total VUS calls: $6,034$ on positive truth, $4,234$ on negative truth), unweighted $\kappa$ penalizes every single VUS hold as a complete disagreement. Compared to the curated eRepo panel ($\kappa = 0.135$, where clinical panels enrich for well-characterized LoF variants), the full-genome truth set spans a broader spectrum of uncurated and non-coding variants, naturally expanding the VUS holding pool. As shown by the $99.9\%$ PPV and $99.6\%$ Specificity, directional misclassifications remain near zero ($0.09\%$ FP and $0.23\%$ directional FN).
 
 ---
 
 ## Historical Benchmarks (Superseded Runs)
+
+### v1.4.0 Full-Genome Run (before the minus-strand codon fix)
+
+This run used the same truth set, references and gene knowledge files as the v1.4.4 run above. Re-running the v1.4.0 tag reproduces these counts exactly. Bisecting the commits between v1.4.0 and v1.4.4 shows that the whole difference comes from the change that corrected minus-strand codon resolution: the parent commit gives these v1.4.0 counts, and that change gives the v1.4.4 counts. That change added 315 true positives and removed 2 false positives, and v1.4.4 gives the same counts as the change itself.
+
+| Metric | Value | 95% CI | n |
+| --- | --- | --- | --- |
+| PPV (P/LP call) | 0.999 | [0.997, 0.999] | 6,175 |
+| Specificity | 0.994 | [0.988, 0.997] | 1,364 |
+| Pathogenic sensitivity | 0.492 | [0.483, 0.500] | 12,545 |
+| NPV | 0.175 | [0.167, 0.184] | 7,734 |
+
+The counts were TP 6,167, FP 8, TN 1,356 and FN 6,378, with 6,321 VUS calls on pathogenic truth and 4,257 on benign truth.
 
 ### Historical Run 1: v1.0.0 Full-Genome Release Run (PM2 Moderate Era)
 

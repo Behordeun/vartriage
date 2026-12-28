@@ -1,0 +1,36 @@
+{
+  "generated_at": "2026-10-03T20:53:33.917287+00:00",
+  "clinvar_source": "clinvar_20260928.vcf.gz",
+  "reference": "GRCh38",
+  "filters": {
+    "review_status": [
+      "practice_guideline",
+      "reviewed_by_expert_panel"
+    ],
+    "positive_significance": [
+      "Likely_pathogenic",
+      "Pathogenic",
+      "Pathogenic/Likely_pathogenic"
+    ],
+    "negative_significance": [
+      "Benign",
+      "Benign/Likely_benign",
+      "Likely_benign"
+    ],
+    "conflicting_excluded": true,
+    "multiallelic_excluded": true
+  },
+  "counts": {
+    "total_records": 4555206,
+    "positive": 12545,
+    "negative": 5621,
+    "truth_set_size": 18166,
+    "rejected_wrong_review_status": 4531589,
+    "rejected_conflicting": 2,
+    "rejected_unmapped_significance": 4108,
+    "rejected_normalization_failed": 0,
+    "dropped_reasons": {
+      "multiallelic_or_no_alt": 1341
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "benchmark": "stage3-full-genome-clinvar",
+  "description": "Pinned inputs for the Stage 3 full-genome ClinVar benchmark. A reference file is accepted only when its SHA-256 matches. Sources carry the byte size and SHA-256 of the download so a truncated transfer is rejected.",
+  "references": {
+    "gencode_gtf": {
+      "file": "gencode.v46.annotation.gtf",
+      "sha256": "1b3f265e67e2fa6c5ca53df37da9285768511b80a0078d73c6a36287201af57d",
+      "source": {
+        "url": "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_46/gencode.v46.annotation.gtf.gz",
+        "download_name": "gencode.v46.annotation.gtf.gz",
+        "size_bytes": 51006804,
+        "sha256": "82b0e52bc4956486528152e3850660b3c41767ab103d87949e41d38f92ef8b38",
+        "derive": "gunzip"
+      }
+    },
+    "genome_fasta": {
+      "file": "GRCh38.primary_assembly.genome.fa",
+      "sha256": "e49b92b3e4f321bf254c042f25b726d9931c4d74c7523e8b6bb530e63b0cfd4b",
+      "source": {
+        "url": "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_46/GRCh38.primary_assembly.genome.fa.gz",
+        "download_name": "GRCh38.primary_assembly.genome.fa.gz",
+        "size_bytes": 845635028,
+        "sha256": "ada8bcedcd6ed9359f56778f2430375eddd5580cc4f35b6e581b53422f7035a8",
+        "derive": "gunzip"
+      }
+    },
+    "revel": {
+      "file": "revel_v1.3_grch38.tsv",
+      "sha256": "c5cb4e8b4688bf2472e33dcf8cc0ab387e0d7e5c658b9c2c64de4fe6f35f22f8",
+      "source": {
+        "url": "https://zenodo.org/records/7072866/files/revel-v1.3_all_chromosomes.zip",
+        "download_name": "revel-v1.3_all_chromosomes.zip",
+        "size_bytes": 667102707,
+        "sha256": "815801d832e4ab76922dddfd901d7f24a755df57078a7138aa14f615da86a8a2",
+        "derive": "revel_zip_to_tsv",
+        "archive_member": "revel_with_transcript_ids"
+      }
+    }
+  },
+  "knowledge": {
+    "clingen_actionability": {
+      "file": "clingen_actionability.tsv",
+      "sha256": "b32b2b2b6d50350408fd7cfd504af852d3bfa27e06edbdde243b66d38a24b645"
+    },
+    "clingen_validity": {
+      "file": "clingen_validity.tsv",
+      "sha256": "31bacbf9aa45748e9caee727f069673d54c7cc2d1c884dd1b721e2afe32c4ab3"
+    },
+    "gnomad_constraint": {
+      "file": "gnomad_constraint.tsv",
+      "sha256": "de3980e6ae0f8f558ea54d9c815e84b5012553f058143d4e580cb9d8a0c82b3b"
+    },
+    "hpo_gene_annotations": {
+      "file": "hpo_gene_annotations.tsv",
+      "sha256": "7e272293cf4730906c4a8ee69cc41b21ac41f4fdcb32ddcb4b82f01bdca51cdd"
+    },
+    "omim_gene_disease": {
+      "file": "omim_gene_disease.tsv",
+      "sha256": "d16c409edefcd78878379d2b7e4d5f4c6a7e126e20676bd58806c32bfd903dac"
+    }
+  },
+  "truth_set": {
+    "truth_vcf": {
+      "file": "truth_set.vcf",
+      "sha256": "4fba7129d2ae00f546e8cdb3d7087e9a66570c125b7df616315214edd5171a1f"
+    },
+    "truth_labels": {
+      "file": "truth_labels.tsv",
+      "sha256": "7c5210e4566f56d009d5c5f0d52c4eecee6dfc1b4aae63c6644ed608c5646592"
+    }
+  },
+  "truth_set_source": {
+    "clinvar_release": "2026-09-28",
+    "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260928.vcf.gz",
+    "size_bytes": 198125411,
+    "sha256": "e0ac8e4d2d8f08d3faf845c5b5baa46b2051a8254cb0be4509a586fb15b81cb0",
+    "builder": "scripts/build_truth_set.py"
+  },
+  "remote": {
+    "gnomad_preset": "gnomad-v4-grch38",
+    "note": "Allele frequencies are read by HTTP range query from the public gnomAD v4.1.1 release and cached in ~/.vartriage/remote_cache.db. The release is immutable, but a run needs the network unless the cache is warm. gnomAD v4.1.1 exomes has no chrM file, so mitochondrial variants have no frequency."
+  }
+}
