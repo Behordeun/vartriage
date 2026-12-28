@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-28
+
 ### Added
 
 - **Reproducible Stage 3 benchmark**: `scripts/reproduce_benchmark.py` checks every input against the SHA-256 hashes in `validation/benchmark_lock.json`, runs the 18,166-variant benchmark and writes `metrics.json` and `manifest.json`. The manifest records the vartriage version from the installed package and from `pyproject.toml`, the git commit and tree state, package versions, input hashes and the command line. The counts are compared with `validation/expected_stage3.json`, and the script exits non-zero when any count differs. `scripts/fetch_benchmark_references.py` downloads the pinned references, resumes interrupted transfers and accepts a file only when its byte size and SHA-256 match. The truth set (`validation/truth_set/`) and the gene knowledge files (`validation/knowledge/`) are now committed. See [Reproducing the benchmarks](reproducing-benchmarks.md).
