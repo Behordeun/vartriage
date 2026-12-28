@@ -70,6 +70,16 @@
       "sha256": "7c5210e4566f56d009d5c5f0d52c4eecee6dfc1b4aae63c6644ed608c5646592"
     }
   },
+  "erepo_truth_set": {
+    "truth_vcf": {
+      "file": "truth_set.vcf",
+      "sha256": "f5732d0bf591bd1b8b1c62104597669db947d242d1d79f7ea6890cb111cf1ed7"
+    },
+    "truth_labels": {
+      "file": "truth_labels.tsv",
+      "sha256": "caa900f4a600ff5cc3bd12f12e469d666ff1ece72fe74d8217720220bcbe1bea"
+    }
+  },
   "truth_set_source": {
     "clinvar_release": "2026-09-28",
     "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260928.vcf.gz",

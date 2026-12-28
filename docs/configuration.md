@@ -564,12 +564,10 @@ The bundle system uses a TOML configuration file at `~/.vartriage/config.toml`:
 default_build = "grch38"
 download_concurrency = 2
 storage_path = "~/.vartriage/bundles"
-auto_verify = true
-
-[bundle.proxy]
-http_proxy = ""
-https_proxy = ""
+strict_checksums = false
 ```
+
+`auto_verify` and a `[bundle.proxy]` section are parsed but nothing reads them, and setting them logs a warning. See [Bundles](bundles.md).
 
 Environment variable overrides:
 

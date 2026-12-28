@@ -22,7 +22,7 @@ When the pipeline encounters chrM/MT variants in the input VCF, it routes them t
 ```text
 VCFParser
   ├── chrM/MT variants → MitochondrialPipeline
-  │     HeteroplasmyExtractor → GeneMapAnnotator → MITOMAP/HelixMTdb → Classifier
+  │     extract_heteroplasmy() → MtGeneMap → MitomapDatabase/HelixMTdbDatabase → MitochondrialClassifier
   │
   └── Nuclear variants → Standard ACMG Pipeline
         QualityFilter → AnnotationEngine → Prioritization → ACMGClassifier
@@ -35,11 +35,11 @@ Both streams → ReportGenerator (merged output)
 The vertebrate mitochondrial genome uses a different translation table at 4 codons:
 
 | Codon | Standard Code | Mitochondrial Code |
-|-------|--------------|-------------------|
-| TGA   | Stop (*)     | Trp (W)           |
-| ATA   | Ile (I)      | Met (M)           |
-| AGA   | Arg (R)      | Stop (*)          |
-| AGG   | Arg (R)      | Stop (*)          |
+|-------|---------------|--------------------|
+| TGA   | Stop (*)      | Trp (W)            |
+| ATA   | Ile (I)       | Met (M)            |
+| AGA   | Arg (R)       | Stop (*)           |
+| AGG   | Arg (R)       | Stop (*)           |
 
 VarTriage automatically selects the mitochondrial translation table when resolving amino acid changes for chrM/MT variants. This prevents false stop-gain calls (e.g., a TGA codon in MT-ATP6 is Trp, not a premature stop).
 
@@ -56,13 +56,13 @@ Heteroplasmy is extracted from VCF FORMAT fields:
 
 ### Level classification
 
-| Category       | Range      | Clinical relevance                          |
-|---------------|------------|---------------------------------------------|
-| Homoplasmic   | >= 95%     | Functionally equivalent to fixed mutation   |
-| High          | 60-95%     | Strong phenotypic effect expected           |
-| Moderate      | 20-60%     | Variable expressivity, tissue-dependent     |
-| Low           | 1-20%      | Usually subclinical, monitor over time      |
-| Sub-threshold | < 1%       | Likely sequencing noise, filtered by default|
+| Category      | Range  | Clinical relevance                           |
+|---------------|--------|----------------------------------------------|
+| Homoplasmic   | >= 95% | Functionally equivalent to fixed mutation    |
+| High          | 60-95% | Strong phenotypic effect expected            |
+| Moderate      | 20-60% | Variable expressivity, tissue-dependent      |
+| Low           | 1-20%  | Usually subclinical, monitor over time       |
+| Sub-threshold | < 1%   | Likely sequencing noise, filtered by default |
 
 ### Filtering
 
@@ -202,14 +202,14 @@ Clinical reports (HTML/PDF/DOCX) include a "Mitochondrial Findings" section with
 
 ## CLI reference
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--skip-mito` | disabled | Skip mitochondrial analysis entirely |
-| `--mt-min-heteroplasmy` | 1.0 | Minimum heteroplasmy % for reporting (0.0-100.0) |
+| Flag                      | Default  | Description                                       |
+|---------------------------|----------|---------------------------------------------------|
+| `--skip-mito`             | disabled | Skip mitochondrial analysis entirely              |
+| `--mt-min-heteroplasmy`   | 1.0      | Minimum heteroplasmy % for reporting (0.0-100.0)  |
 
 ## Module structure
 
-```
+```plain-text
 vartriage/mito/
 ├── __init__.py          # Package marker
 ├── genetic_code.py      # MT codon table + is_mitochondrial() helper

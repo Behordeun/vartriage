@@ -136,7 +136,7 @@ class ACMGClassifier:
     Pathogenic:
     - PVS1: null variant (nonsense/frameshift), or splice-site with SpliceAI
       > 0.8. Strength is Very Strong when loss of function is an established
-      mechanism (LoF gene list or pLI > 0.9) and Strong otherwise; a Very
+      mechanism (curated LoF-mechanism gene list) and Strong otherwise; a Very
       Strong result is downgraded to Strong when the variant escapes
       nonsense-mediated decay (last exon, within 50 nt of the final junction,
       or single-exon gene) given a transcript-structure lookup.
@@ -187,7 +187,8 @@ class ACMGClassifier:
             Explicit set of gene symbols where LoF is the established
             disease mechanism. When provided, PVS1 fires at Very Strong
             only for genes on this list. Genes not on the list get PVS1
-            at Strong (downgraded). When None, pLI-based gating is used.
+            at Strong (downgraded). When None, every PVS1 fails closed to
+            Strong and ``lof_mechanism_genes`` is recorded as missing.
             Gene names are matched case-sensitively against
             ``variant.annotated.gene_name`` (HGNC symbols, e.g., "BRCA1").
         nmd_lookup : Optional[NMDLookup]

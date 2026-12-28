@@ -298,7 +298,7 @@ At construction time, `AnnotationEngine` auto-detects available backends. It att
 
 - No inheritance required; backends only need the correct method signatures.
 - Testable with plain mock objects.
-- Compatible with `isinstance` checks via `runtime_checkable`.
+- Static-typing contracts only: the protocols are not `runtime_checkable`, so `isinstance` checks against them do not work.
 
 ## Adding a new annotation source
 
@@ -338,10 +338,10 @@ To add a new ACMG evidence criterion:
 
 `_internal/cache.py` provides transparent pickle caching for expensive reference file parsing. The flow:
 
-1. Caller asks for cached data via `load_cached(source_path, parser_fn, version)`.
-2. Cache checks for a `.vartriage.cache` file adjacent to the source.
-3. If the cache exists, has a matching version stamp (vartriage version, Python major.minor, and the pandas/pyranges/polars backend versions), and the source mtime hasn't changed, it deserializes and returns.
-4. Otherwise, it calls `parser_fn`, serializes the result, writes atomically (temp file + `os.rename`), and returns.
+1. The loader calls `try_load_cache(source_path, tag=None)`.
+2. The cache looks for a `.vartriage.cache` file next to the source.
+3. If the cache exists, has a matching version stamp (vartriage version, Python major.minor, and the pandas/pyranges/polars backend versions), and the source mtime hasn't changed, it deserializes and returns the data.
+4. On a miss the loader parses the source itself and calls `try_write_cache(source_path, data, tag=None)`, which writes atomically (temp file + `os.rename`).
 
 Currently cached: GTF interval trees, CADD score dicts, REVEL score dicts, SpliceAI score dicts.
 

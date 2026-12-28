@@ -56,6 +56,9 @@ EXACT_FIELDS: tuple[str, ...] = (
     "unmatched_truth",
     "counts",
     "confusion",
+    "cohen_kappa",
+    "vus_tier",
+    "by_consequence",
 )
 
 TRACKED_PACKAGES: tuple[str, ...] = (
@@ -66,6 +69,33 @@ TRACKED_PACKAGES: tuple[str, ...] = (
     "polars",
     "numpy",
 )
+
+
+@dataclass(frozen=True)
+class BenchmarkSpec:
+    """Where one benchmark's truth set and expected counts live."""
+
+    truth_key: str
+    truth_dir: Path
+    expected: Path
+    runner_flags: tuple[str, ...] = ()
+    builder_flags: tuple[str, ...] = ()
+
+
+BENCHMARKS: dict[str, BenchmarkSpec] = {
+    "stage3": BenchmarkSpec(
+        truth_key="truth_set",
+        truth_dir=DEFAULT_TRUTH_DIR,
+        expected=DEFAULT_EXPECTED,
+    ),
+    "erepo": BenchmarkSpec(
+        truth_key="erepo_truth_set",
+        truth_dir=PROJECT_ROOT / "validation" / "erepo_truth_set",
+        expected=PROJECT_ROOT / "validation" / "expected_erepo.json",
+        runner_flags=("--stratify",),
+        builder_flags=("--include-vus",),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -105,7 +135,11 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def resolve_input_paths(
-    lock: dict[str, Any], references_dir: Path, truth_dir: Path, knowledge_dir: Path
+    lock: dict[str, Any],
+    references_dir: Path,
+    truth_dir: Path,
+    knowledge_dir: Path,
+    truth_key: str = "truth_set",
 ) -> dict[str, Path]:
     """Map each locked input name to the path where it is expected on disk."""
     paths: dict[str, Path] = {}
@@ -113,29 +147,35 @@ def resolve_input_paths(
         paths[name] = references_dir / entry["file"]
     for name, entry in lock["knowledge"].items():
         paths[f"knowledge/{name}"] = knowledge_dir / entry["file"]
-    for name, entry in lock["truth_set"].items():
-        paths[f"truth_set/{name}"] = truth_dir / entry["file"]
+    for name, entry in lock[truth_key].items():
+        paths[f"{truth_key}/{name}"] = truth_dir / entry["file"]
     return paths
 
 
-def locked_hashes(lock: dict[str, Any]) -> dict[str, str]:
+def locked_hashes(lock: dict[str, Any], truth_key: str = "truth_set") -> dict[str, str]:
     """Collect the expected SHA-256 for every locked input name."""
     hashes: dict[str, str] = {}
     for name, entry in lock["references"].items():
         hashes[name] = entry["sha256"]
     for name, entry in lock["knowledge"].items():
         hashes[f"knowledge/{name}"] = entry["sha256"]
-    for name, entry in lock["truth_set"].items():
-        hashes[f"truth_set/{name}"] = entry["sha256"]
+    for name, entry in lock[truth_key].items():
+        hashes[f"{truth_key}/{name}"] = entry["sha256"]
     return hashes
 
 
 def check_inputs(
-    lock: dict[str, Any], references_dir: Path, truth_dir: Path, knowledge_dir: Path
+    lock: dict[str, Any],
+    references_dir: Path,
+    truth_dir: Path,
+    knowledge_dir: Path,
+    truth_key: str = "truth_set",
 ) -> list[InputCheck]:
     """Hash every locked input that exists and compare it with the lock."""
-    paths = resolve_input_paths(lock, references_dir, truth_dir, knowledge_dir)
-    expected = locked_hashes(lock)
+    paths = resolve_input_paths(
+        lock, references_dir, truth_dir, knowledge_dir, truth_key
+    )
+    expected = locked_hashes(lock, truth_key)
     checks: list[InputCheck] = []
     for name, path in paths.items():
         actual = sha256_file(path) if path.is_file() else None
@@ -236,13 +276,15 @@ def run_benchmark_cli(
     metrics_path: Path,
     scope: str,
     remote_cache: Path,
+    spec: BenchmarkSpec = BENCHMARKS["stage3"],
 ) -> int:
     """Run scripts/run_benchmark.py with the locked input layout."""
     run_benchmark = load_sibling_script("run_benchmark")
     remote = lock["remote"]
+    truth = lock[spec.truth_key]
     argv = [
-        "--truth-vcf", str(truth_dir / lock["truth_set"]["truth_vcf"]["file"]),
-        "--labels", str(truth_dir / lock["truth_set"]["truth_labels"]["file"]),
+        "--truth-vcf", str(truth_dir / truth["truth_vcf"]["file"]),
+        "--labels", str(truth_dir / truth["truth_labels"]["file"]),
         "--gtf", str(references_dir / lock["references"]["gencode_gtf"]["file"]),
         "--revel", str(references_dir / lock["references"]["revel"]["file"]),
         "--fasta", str(references_dir / lock["references"]["genome_fasta"]["file"]),
@@ -251,6 +293,7 @@ def run_benchmark_cli(
         "--remote-cache", str(remote_cache),
         "--out", str(metrics_path),
         "--scope", scope,
+        *spec.runner_flags,
     ]  # fmt: skip
     return int(run_benchmark.main(argv))
 
@@ -308,7 +351,13 @@ def write_manifest(
 def command_verify(args: argparse.Namespace) -> int:
     """Hash the inputs and report. Exit 2 when any file is missing or differs."""
     lock = load_json(args.lock)
-    checks = check_inputs(lock, args.references_dir, args.truth_dir, args.knowledge_dir)
+    checks = check_inputs(
+        lock,
+        args.references_dir,
+        args.truth_dir,
+        args.knowledge_dir,
+        args.spec.truth_key,
+    )
     print(f"Checking {len(checks)} inputs against {args.lock.name}")
     return EXIT_OK if report_checks(checks) else EXIT_HASH_MISMATCH
 
@@ -323,7 +372,13 @@ def command_run(args: argparse.Namespace) -> int:
         )
         return EXIT_USAGE
     lock = load_json(args.lock)
-    checks = check_inputs(lock, args.references_dir, args.truth_dir, args.knowledge_dir)
+    checks = check_inputs(
+        lock,
+        args.references_dir,
+        args.truth_dir,
+        args.knowledge_dir,
+        args.spec.truth_key,
+    )
     print(f"Checking {len(checks)} inputs against {args.lock.name}")
     if not report_checks(checks):
         if not args.skip_verify:
@@ -359,6 +414,7 @@ def command_run(args: argparse.Namespace) -> int:
         metrics_path,
         args.scope,
         remote_cache,
+        args.spec,
     )
     seconds = time.monotonic() - started
     if status != 0:
@@ -420,6 +476,9 @@ def command_rebuild_truth(args: argparse.Namespace) -> int:
             str(archive),
             "--out-dir",
             str(rebuild_dir),
+            "--fasta",
+            str(args.references_dir / lock["references"]["genome_fasta"]["file"]),
+            *args.spec.builder_flags,
         ],
         check=False,
         timeout=TRUTH_BUILD_TIMEOUT_SECONDS,
@@ -430,11 +489,11 @@ def command_rebuild_truth(args: argparse.Namespace) -> int:
 
     mismatched = [
         name
-        for name, entry in lock["truth_set"].items()
+        for name, entry in lock[args.spec.truth_key].items()
         if not (rebuild_dir / entry["file"]).is_file()
         or sha256_file(rebuild_dir / entry["file"]) != entry["sha256"]
     ]
-    for name in lock["truth_set"]:
+    for name in lock[args.spec.truth_key]:
         print(f"  {'DIFFERS' if name in mismatched else 'identical':<9} {name}")
     return EXIT_HASH_MISMATCH if mismatched else EXIT_OK
 
@@ -456,9 +515,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _UsageParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    def add_benchmark(target: argparse.ArgumentParser) -> None:
+        target.add_argument(
+            "--benchmark",
+            choices=sorted(BENCHMARKS),
+            default="stage3",
+            help="Which benchmark to check or run. Default: stage3.",
+        )
+
     def add_common(target: argparse.ArgumentParser) -> None:
+        add_benchmark(target)
         target.add_argument("--references-dir", type=Path, required=True)
-        target.add_argument("--truth-dir", type=Path, default=DEFAULT_TRUTH_DIR)
+        target.add_argument(
+            "--truth-dir",
+            type=Path,
+            default=None,
+            help="Truth-set directory. Default: the benchmark's directory in validation/.",
+        )
         target.add_argument("--knowledge-dir", type=Path, default=DEFAULT_KNOWLEDGE_DIR)
         target.add_argument("--lock", type=Path, default=DEFAULT_LOCK)
 
@@ -471,7 +544,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_common(run)
     run.add_argument("--out-dir", type=Path, required=True)
-    run.add_argument("--expected", type=Path, default=DEFAULT_EXPECTED)
+    run.add_argument(
+        "--expected",
+        type=Path,
+        default=None,
+        help="Expected counts. Default: the benchmark's file in validation/.",
+    )
     run.add_argument("--scope", default="full-genome-reproduction")
     run.add_argument(
         "--remote-cache",
@@ -495,15 +573,32 @@ def build_parser() -> argparse.ArgumentParser:
         "rebuild-truth",
         help="Rebuild the truth set from the pinned ClinVar archive and compare hashes.",
     )
+    add_benchmark(rebuild)
     rebuild.add_argument("--work-dir", type=Path, required=True)
+    rebuild.add_argument(
+        "--references-dir",
+        type=Path,
+        default=PROJECT_ROOT / "data" / "references",
+        help="Directory holding the pinned GRCh38 FASTA used for normalisation.",
+    )
     rebuild.add_argument("--lock", type=Path, default=DEFAULT_LOCK)
     rebuild.set_defaults(handler=command_rebuild_truth)
     return parser
 
 
+def resolve_benchmark_defaults(args: argparse.Namespace) -> argparse.Namespace:
+    """Attach the benchmark spec and fill paths the user did not give."""
+    args.spec = BENCHMARKS[args.benchmark]
+    if getattr(args, "truth_dir", "absent") is None:
+        args.truth_dir = args.spec.truth_dir
+    if getattr(args, "expected", "absent") is None:
+        args.expected = args.spec.expected
+    return args
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point."""
-    args = build_parser().parse_args(argv)
+    args = resolve_benchmark_defaults(build_parser().parse_args(argv))
     try:
         return int(args.handler(args))
     except (OSError, ValueError, KeyError) as error:
