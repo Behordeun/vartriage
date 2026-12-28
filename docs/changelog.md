@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ### Fixed
 
 - **Bundle registry checksums**: the REVEL v1.3 and GENCODE v46 entries now carry the real byte size and SHA-256 of their archives. The checksum fields were empty, so `--strict-checksums` could not verify these two downloads and the size values were placeholders.
+- **gnomAD cache and the genomes fallback**: a remote gnomAD lookup that runs the genomes fallback now stores its results under its own cache id (`gnomad-remote:gnomad-exomes-v4-grch38+fallback:gnomad-genomes-v4-grch38`). Before, it shared the exomes id with releases that queried exomes only, so an empty result those releases had cached was read back as "absent from exomes and genomes", and the fallback never ran for that variant. On the 18,166-variant Stage 3 truth set, a cache written by earlier releases held such an entry for 1,175 variants that do have a genomes frequency. Existing caches are not deleted. Their old entries are no longer read, so the first run after upgrading queries these variants again.
+- **Failed genomes fallback**: when the exomes query succeeds and the genomes fallback query fails, the per-population lookup no longer caches the variant as absent. The next run queries it again.
 
 ### Documentation
 

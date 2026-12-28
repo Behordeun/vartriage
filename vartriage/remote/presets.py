@@ -157,6 +157,18 @@ def is_preset_name(value: str) -> bool:
     return value in _PRESET_BY_NAME
 
 
+def preset_name_for_url(url: str) -> str:
+    """Return the name of the preset whose URL is ``url``, or ``url`` itself.
+
+    Two spellings of the same remote file (a preset name and its URL) must map
+    to one cache id, so callers that only hold a resolved URL use this first.
+    """
+    for preset in _PRESET_REGISTRY:
+        if preset.url == url:
+            return preset.name
+    return url
+
+
 def resolve_cache_source_id(base: str, name_or_url: str) -> str:
     """Derive a cache source id that isolates build, version, and dataset.
 

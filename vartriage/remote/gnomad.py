@@ -26,6 +26,7 @@ from vartriage.remote.circuit_breaker import CircuitBreaker
 from vartriage.remote.config import RemoteTabixConfig
 from vartriage.remote.presets import (
     get_preset,
+    preset_name_for_url,
     resolve_cache_source_id,
     resolve_preset,
 )
@@ -85,7 +86,10 @@ class RemoteTabixGnomAD:
 
         self._config = config
         self._url_template = resolve_preset(config.gnomad_remote_url)
-        self._source_id = resolve_cache_source_id(_SOURCE_ID, config.gnomad_remote_url)
+        # A preset name and its URL name the same file, so they share an id.
+        primary_source_id = resolve_cache_source_id(
+            _SOURCE_ID, preset_name_for_url(self._url_template)
+        )
 
         # Genomes fallback support
         preset = get_preset(config.gnomad_remote_url)
@@ -99,6 +103,19 @@ class RemoteTabixGnomAD:
             self._genomes_url_template = resolve_preset("gnomad-genomes-v4-grch38")
         else:
             self._genomes_url_template = None
+
+        # A cached entry records the result of the whole lookup, so the cache
+        # id has to say whether the genomes fallback ran. Without the suffix an
+        # empty map written by an exomes-only lookup would be read back as
+        # "absent from exomes and genomes" and the fallback would never run.
+        if self._genomes_url_template is None:
+            self._source_id = primary_source_id
+        else:
+            genomes_source_id = resolve_cache_source_id(
+                _SOURCE_ID, preset_name_for_url(self._genomes_url_template)
+            )
+            genomes_token = genomes_source_id.removeprefix(f"{_SOURCE_ID}:")
+            self._source_id = f"{primary_source_id}+fallback:{genomes_token}"
 
         self._cache = RemoteScoreCache(
             db_path=config.cache_path,
@@ -284,6 +301,7 @@ class RemoteTabixGnomAD:
             fetch_ok, group_maps = self._query_range_populations(chrom, group)
 
             # Query genomes fallback for variants unobserved in exomes
+            unresolved: set[_VariantKey] = set()
             if fetch_ok and self._genomes_url_template is not None:
                 missing_variants = [v for v in group if not group_maps.get(v)]
                 if missing_variants:
@@ -294,6 +312,21 @@ class RemoteTabixGnomAD:
                         for v, af_map in g_maps.items():
                             if af_map:
                                 group_maps[v] = af_map
+                    else:
+                        # The genomes query failed, so these variants are not
+                        # confirmed absent. Leave them out of the cache so the
+                        # next run queries them again, but use any result
+                        # another caller stored in the meantime.
+                        unresolved = set(missing_variants)
+                        stored = self._cache.get_population_batch(
+                            self._source_id, missing_variants
+                        )
+                        for variant, af_map in zip(
+                            missing_variants, stored, strict=True
+                        ):
+                            if af_map:
+                                group_maps[variant] = af_map
+                                unresolved.discard(variant)
 
             for variant, af_map in group_maps.items():
                 for idx in indices_by_variant.get(variant, ()):
@@ -310,6 +343,8 @@ class RemoteTabixGnomAD:
                 continue
             group_entries: list[tuple[str, int, str, str, dict[str, float]]] = []
             for variant in group:
+                if variant in unresolved:
+                    continue
                 chrom_g, pos_g, ref_g, alt_g = variant
                 group_entries.append(
                     (chrom_g, pos_g, ref_g, alt_g, group_maps.get(variant, {}))
