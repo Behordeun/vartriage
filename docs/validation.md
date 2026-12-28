@@ -1,6 +1,6 @@
 # Validation
 
-This document describes how to validate vartriage against benchmark datasets and details its clinical performance profile. Three validation datasets are evaluated, with different cohorts, data sources and sizes. Numbers from one are not comparable with numbers from another:
+This document describes how to validate vartriage against benchmark datasets and details its benchmark performance (research use only; not validated for clinical use). Three validation datasets are evaluated, with different cohorts, data sources and sizes. Numbers from one are not comparable with numbers from another:
 
 1. **ClinVar Expert-Panel (eRepo) Benchmark** — measuring multi-tier ACMG classification concordance, pathogenic sensitivity, missense sensitivity, positive predictive value (PPV), and Cohen's $\kappa$ against expert consensus.
 2. **Stage 3 Full-Genome ClinVar Benchmark (v1.4.0)** — 18,166 expert-curated ClinVar variants (12,545 pathogenic, 5,621 benign) run through the full pipeline with remote gnomAD, genome-wide REVEL and GENCODE v46.
@@ -9,6 +9,8 @@ This document describes how to validate vartriage against benchmark datasets and
 ## Headline Benchmark: ClinVar eRepo (v1.2.0 Shipped Release)
 
 The v1.2.0 production evaluation reflects the frozen ClinGen SVI Bayesian point framework (Tavtigian et al. 2018, 2020) with PM2 calibrated to Supporting strength (+1 point) per ClinGen SVI 2020 recommendations and PVS1 Very Strong gated on established ClinGen loss-of-function disease mechanisms. The benchmark cohort is 15,334 ClinGen eRepo variants (3+ star SNVs): 6,476 expert Pathogenic/Likely Pathogenic, 5,233 expert Benign/Likely Benign and 3,625 expert VUS. This run used gnomAD GraphQL API frequencies, Ensembl VEP consequences and REVEL scores, with SpliceAI scores for 2,097 variants. REVEL matched 52.8% of variants. It is a different cohort and a different data stack from the Stage 3 benchmark below.
+
+> **Reproducibility.** These figures were recorded from one-off scripts that are not in this repository, and the per-variant output was not archived. `scripts/validate_clingen_erepo.py` does not reproduce them: it no longer runs against the current classifier API and it selects a different ClinVar snapshot. Treat them as recorded results that have not been independently reproduced. The Stage 3 benchmark below uses a frozen truth set and can be re-run with `scripts/run_benchmark.py`.
 
 All metrics include two-sided 95% Wilson score confidence intervals:
 
@@ -74,7 +76,7 @@ Crucially:
 
 #### 5. Benign Sensitivity and Evidence Progress
 
-Historically, automated benign classification was constrained by missing benign criteria. With the implementation of BP1 (missense in established LoF disease gene without pathogenic missense) and BP3 (in-frame indel in repetitive sequence), benign resolution continues to expand under the SVI framework alongside BS1/BS2/BA1. Complete benign resolution requires manual clinical correlation (BP6) and negative functional assays (BS3).
+Historically, automated benign classification was constrained by missing benign criteria. With the implementation of BP1 (missense in established LoF disease gene without pathogenic missense) and BP3 (in-frame indel in repetitive sequence), benign resolution can expand under the SVI framework alongside BS1/BS2/BA1. BP1 needs a ClinVar protein index, which the CLI does not load (see [ACMG criteria](acmg-criteria.md)), and BP3 needs a repeat flag in the VCF INFO field. Complete benign resolution requires manual clinical correlation (BP6) and negative functional assays (BS3).
 
 ---
 
@@ -135,8 +137,8 @@ For a triage pre-filter, variants fall into three operational categories: **acti
 ### Clinical Takeaways
 
 1. **Low false discovery rate (0.13%)**: Across 6,175 total pathogenic calls (Pathogenic and Likely Pathogenic), 8 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.87\%$, so the false discovery rate is $1 - \text{PPV} = 0.13\%$). This is agreement with ClinVar assertions, not a clinical error rate. The false-positive rate among resolved benign calls is $8 / 1{,}364 = 0.59\%$ (specificity 99.4%, below).
-2. **High Specificity (99.4%)**: Of the resolved benign calls, 1,356 out of 1,364 were concordant ($\text{Specificity} = 99.41\%$), demonstrating the precision of population frequency ceilings (BA1/BS1) and calibrated computational benign rules (BP1/BP3/BP4).
-3. **Computational Triage Ceiling (49.2% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS is clinically sound. Over 99.1% of truth-positive non-calls (6,321 of 6,378) were held at VUS rather than misclassified as benign.
+2. **High Specificity (99.4%)**: Of the resolved benign calls, 1,356 out of 1,364 were concordant ($\text{Specificity} = 99.41\%$), demonstrating the precision of population frequency ceilings (BA1/BS1) and the calibrated computational benign rules.
+3. **Computational Triage Ceiling (49.2% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS follows from the point arithmetic. It is not a clinical validation. Over 99.1% of truth-positive non-calls (6,321 of 6,378) were held at VUS rather than misclassified as benign.
 4. **Understanding Cohen's $\kappa$ = 0.024 in Genome-Wide Truth Sets**: Unweighted Cohen's $\kappa$ measures chance-corrected categorical agreement across all 5 discrete ACMG tiers. In the Stage 3 cohort ($n = 18,166$), the truth set is composed exclusively of definitive ClinVar assertions (Pathogenic and Benign), with zero truth variants labeled VUS. Because VarTriage operates as a research-use computational pre-filter that intentionally holds unverified missense and non-coding variants at VUS ($10,578$ total VUS calls: $6,321$ on positive truth, $4,257$ on negative truth), unweighted $\kappa$ penalizes every single VUS hold as a complete disagreement. Compared to the curated eRepo panel ($\kappa = 0.135$, where clinical panels enrich for well-characterized LoF variants), the full-genome truth set spans a broader spectrum of uncurated and non-coding variants, naturally expanding the VUS holding pool. As shown by the $99.9\%$ PPV and $99.4\%$ Specificity, directional misclassifications remain near zero ($0.13\%$ FP and $0.45\%$ directional FN).
 
 ---
@@ -302,7 +304,7 @@ Expected: de novo variants in HG002 should be correctly identified when comparin
 The validation script can run in CI with a cached reference data volume:
 
 ```yaml
-# .github/workflows/validation.yml (manual trigger)
+# .github/workflows/validation.yaml (manual trigger)
 name: GIAB Validation
 on: workflow_dispatch
 jobs:
@@ -340,7 +342,7 @@ Unlike GIAB (which tests runtime and specificity on a healthy genome), the eRepo
 
 - ClinVar VCF filtered to `CLNREVSTAT` containing "reviewed_by_expert_panel"
 - 21,928 variants across all chromosomes
-- Split: 4,116 Pathogenic/Likely Pathogenic + 17,812 Benign/Likely Benign
+- Split: 12,274 Pathogenic/Likely Pathogenic, 5,531 Benign/Likely Benign and 3,703 VUS (expert assertions)
 
 ### Metrics (v0.17.5, SpliceAI SQLite + remote gnomAD)
 
@@ -404,12 +406,12 @@ It exits 2 when the input has no Missense variants, has no `variants` key, or wh
 
 ### Interpretation (v1.2.0)
 
-**High PPV (91.6%)** demonstrates that when VarTriage issues a Pathogenic or Likely Pathogenic call, it is highly dependable. The tool is deliberately conservative and precise: it avoids overcalling in-silico predictions.
+**High PPV (91.6%)** demonstrates that when VarTriage issues a Pathogenic or Likely Pathogenic call, its call matches the expert-panel assertion in 91.6% of cases on this cohort (research use only). The tool is deliberately conservative and precise: it avoids overcalling in-silico predictions.
 
 **Moderate overall sensitivity (47.3%)** reflects the reality of automated ACMG/AMP classification under the ClinGen SVI Bayesian point system. The majority of clinically curated pathogenic variants in expert repositories are missense changes whose classifications were established via clinical case segregation (PS2/PS4) or in-vitro functional assays (PS3). Because an automated VCF triage tool cannot access medical records or execute wet-lab assays, it retains these variants at VUS rather than inflating computational scores.
 
 **Benign classification dynamics:**
-- BP1 (missense in a gene where truncating variants are the established mechanism and missense variants have not been proven pathogenic) and BP3 (in-frame indels in repetitive sequence) provide active benign evidence tags (-1 point each) under the SVI framework.
+- BP1 (missense in a gene where truncating variants are the established mechanism and missense variants have not been proven pathogenic) and BP3 (in-frame indels in repetitive sequence) are implemented as benign evidence tags (-1 point each) under the SVI framework. BP1 fires only when a ClinVar protein index is supplied through the Python API (the CLI has no flag for it), and BP3 needs a repeat flag in the VCF INFO field.
 - Along with BA1 (stand-alone benign frequency), BS1 (frequency greater than expected), and BS2 (observed in healthy controls), benign sensitivity is calibrated to avoid false negatives.
 - BP6 (reputable source reports benign without criteria) and BS3 (functional assay demonstrating no deleterious effect) require orthogonal curation and are not inferred computationally.
 

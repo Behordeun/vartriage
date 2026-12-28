@@ -9,6 +9,8 @@ Multi-sample cohort analysis classes for cross-sample variant aggregation and re
 Orchestrates per-sample Pipeline execution, aggregation, statistics computation, and report generation.
 
 ```python
+from pathlib import Path
+
 from vartriage import CohortPipeline, CohortConfig
 
 config = CohortConfig(

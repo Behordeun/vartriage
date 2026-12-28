@@ -12,9 +12,9 @@ Auto-generated documentation from source code docstrings.
 - [VCFParser](parser.md) - VCF file streaming
 - [QualityFilter](filter.md) - Quality-based variant exclusion
 - [AnnotationEngine](annotation.md) - Functional consequence and population data
-- [PrioritizationEngine](prioritization.md) - Frequency filtering and scoring
+- [PrioritizationEngine](prioritization.md) - Predictor scoring and ranking (no frequency gate; BA1/BS1 handle frequency in classification)
 - [ACMGClassifier](classification.md) - Evidence tag assignment and classification
-- [ReportGenerator](reporting.md) - Output serialization (JSON, CSV, PDF)
+- [ReportGenerator](reporting.md) - Output serialization (JSON, CSV, PDF, VCF, clinical HTML/PDF/DOCX)
 
 ## Cohort analysis
 

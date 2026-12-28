@@ -464,14 +464,14 @@ Output lands in `cohort_results/`: three files (variants, gene burden, summary).
 
 ### Manifest-driven cohort
 
-For larger studies, use a manifest file instead of listing VCFs on the command line:
+For larger studies, use a manifest file (tab-separated: path, then label) instead of listing VCFs on the command line:
 
 ```text
 # samples.tsv
-/data/vcfs/patient_001.vcf.gz   Patient 001
-/data/vcfs/patient_002.vcf.gz   Patient 002
-/data/vcfs/patient_003.vcf.gz   Patient 003
-/data/vcfs/patient_004.vcf.gz   Patient 004
+/data/vcfs/patient_001.vcf.gz	Patient 001
+/data/vcfs/patient_002.vcf.gz	Patient 002
+/data/vcfs/patient_003.vcf.gz	Patient 003
+/data/vcfs/patient_004.vcf.gz	Patient 004
 ```
 
 ```bash

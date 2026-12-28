@@ -219,7 +219,7 @@ The bundled dataset covers 22 clinically relevant genes (15 of them with ClinGen
 AnnotationEngine (consequence + frequency + ClinVar)
   → [GeneFilter]
   → GeneKnowledgeAnnotator (gene_context + inheritance filter + actionability filter)
-  → PrioritizationEngine (frequency gate + scoring)
+  → PrioritizationEngine (scoring)
   → Phenotype Boost (score * (1 + overlap))
   → ACMGClassifier
   → ReportGenerator
