@@ -61,7 +61,7 @@ from vartriage.reporting.clinical.templates import (
 
 # Empty findings table message when no variants are present.
 _EMPTY_FINDINGS_MESSAGE = (
-    "No clinically significant variants meeting triage criteria "
+    "No variants meeting triage criteria "
     "were identified within the requested panel target areas."
 )
 

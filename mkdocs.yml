@@ -1,6 +1,6 @@
 site_name: vartriage
 site_url: https://behordeun.github.io/vartriage/
-site_description: Clinical variant triage for gene panels. VCF in, ACMG-classified report out.
+site_description: Research-use computational variant triage for gene panels and genomes. VCF in, ACMG-classified report out.
 site_author: Muhammad Abiodun SULAIMAN, Bolaji Fatai OYEYEMI
 repo_url: https://github.com/Behordeun/vartriage
 repo_name: Behordeun/vartriage
