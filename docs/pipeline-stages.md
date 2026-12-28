@@ -246,7 +246,7 @@ Restricts the annotated variant stream to only those variants whose gene symbol 
 
 **Class:** `SecondaryFindingsFilter`
 
-Marks variants in the 71 ACMG Secondary Findings (SF v3.2) medically actionable genes. It is off by default and runs only when `--secondary-findings` (or `PipelineConfig(secondary_findings=True)`) is set, right after the gene list filter.
+Marks variants in the 81 ACMG Secondary Findings (SF v3.2) medically actionable genes. It is off by default and runs only when `--secondary-findings` (or `PipelineConfig(secondary_findings=True)`) is set, right after the gene list filter.
 
 **Input:** Iterator of `AnnotatedVariant`.
 

@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Fixed
+
+- **ACMG SF v3.2 gene list**: the bundled list had 71 genes although v3.2 has 81. It was missing ACVRL1, BAG3, CALM1, CALM2, CALM3, DES, ENG, GAA, HNF1A, RBM20, TMEM127 and TNNC1, and it included POLD1 and POLE, which are not on the v3.2 list. The list now matches Table 1 of Miller et al., Genet Med 2023. Variants in the 12 added genes are now flagged as secondary findings (`--secondary-findings`) and variants in POLD1 and POLE no longer are.
+
 ## [1.4.3] - 2026-12-25
 
 ### Changed
