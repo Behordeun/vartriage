@@ -134,7 +134,7 @@ For a triage pre-filter, variants fall into three operational categories: **acti
 
 ### Clinical Takeaways
 
-1. **Low false-positive rate (0.13%)**: Across 6,175 total pathogenic calls (Pathogenic and Likely Pathogenic), 8 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.87\%$). This is agreement with ClinVar assertions, not a clinical false-positive rate.
+1. **Low false discovery rate (0.13%)**: Across 6,175 total pathogenic calls (Pathogenic and Likely Pathogenic), 8 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.87\%$, so the false discovery rate is $1 - \text{PPV} = 0.13\%$). This is agreement with ClinVar assertions, not a clinical error rate. The false-positive rate among resolved benign calls is $8 / 1{,}364 = 0.59\%$ (specificity 99.4%, below).
 2. **High Specificity (99.4%)**: Of the resolved benign calls, 1,356 out of 1,364 were concordant ($\text{Specificity} = 99.41\%$), demonstrating the precision of population frequency ceilings (BA1/BS1) and calibrated computational benign rules (BP1/BP3/BP4).
 3. **Computational Triage Ceiling (49.2% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS is clinically sound. Over 99.1% of truth-positive non-calls (6,321 of 6,378) were held at VUS rather than misclassified as benign.
 4. **Understanding Cohen's $\kappa$ = 0.024 in Genome-Wide Truth Sets**: Unweighted Cohen's $\kappa$ measures chance-corrected categorical agreement across all 5 discrete ACMG tiers. In the Stage 3 cohort ($n = 18,166$), the truth set is composed exclusively of definitive ClinVar assertions (Pathogenic and Benign), with zero truth variants labeled VUS. Because VarTriage operates as a research-use computational pre-filter that intentionally holds unverified missense and non-coding variants at VUS ($10,578$ total VUS calls: $6,321$ on positive truth, $4,257$ on negative truth), unweighted $\kappa$ penalizes every single VUS hold as a complete disagreement. Compared to the curated eRepo panel ($\kappa = 0.135$, where clinical panels enrich for well-characterized LoF variants), the full-genome truth set spans a broader spectrum of uncurated and non-coding variants, naturally expanding the VUS holding pool. As shown by the $99.9\%$ PPV and $99.4\%$ Specificity, directional misclassifications remain near zero ($0.13\%$ FP and $0.45\%$ directional FN).
@@ -167,7 +167,7 @@ The earlier eRepo figures below predate both the ClinGen SVI Bayesian point engi
 
 ## GIAB Validation
 
-This document describes how to validate vartriage against Genome in a Bottle (GIAB) benchmark data, a widely used reference for germline variant calling evaluation. It benchmarks variant calling and genome-scale behaviour, not pathogenicity classification.
+This document describes how to validate vartriage against Genome in a Bottle (GIAB) benchmark data, a widely used reference set for germline variant calling evaluation. Here it supplies a realistic genome-scale variant set for measuring annotation, concordance with ClinVar assertions and runtime. It does not validate variant calling.
 
 ## Overview
 
@@ -406,7 +406,7 @@ It exits 2 when the input has no Missense variants, has no `variants` key, or wh
 
 **High PPV (91.6%)** demonstrates that when VarTriage issues a Pathogenic or Likely Pathogenic call, it is highly dependable. The tool is deliberately conservative and precise: it avoids overcalling in-silico predictions.
 
-**Moderate overall sensitivity (47.3%)** reflects the reality of automated ACMG/AMP classification under the ClinGen SVI Bayesian point system. The majority of clinically curated pathogenic variants in expert repositories are missense changes whose classifications were established via clinical case segregation (PS2/PS4) or in-vitro functional assays (PS3). Because an automated VCF triage tool cannot access medical records or execute wet-lab assays, it correctly and safely retains these variants at VUS rather than inflating computational scores.
+**Moderate overall sensitivity (47.3%)** reflects the reality of automated ACMG/AMP classification under the ClinGen SVI Bayesian point system. The majority of clinically curated pathogenic variants in expert repositories are missense changes whose classifications were established via clinical case segregation (PS2/PS4) or in-vitro functional assays (PS3). Because an automated VCF triage tool cannot access medical records or execute wet-lab assays, it retains these variants at VUS rather than inflating computational scores.
 
 **Benign classification dynamics:**
 - BP1 (missense in a gene where truncating variants are the established mechanism and missense variants have not been proven pathogenic) and BP3 (in-frame indels in repetitive sequence) provide active benign evidence tags (-1 point each) under the SVI framework.
