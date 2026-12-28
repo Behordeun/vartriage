@@ -25,6 +25,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TextIO
 
 from vartriage._internal.normalizer import VariantNormalizer
 
@@ -54,6 +55,9 @@ _NEGATIVE_SIG: frozenset[str] = frozenset(
     }
 )
 
+# CLNSIG token for the optional expert-VUS tier (--include-vus).
+_VUS_SIG = "Uncertain_significance"
+
 
 @dataclass
 class _Counters:
@@ -65,6 +69,7 @@ class _Counters:
     unmapped_significance: int = 0
     positive: int = 0
     negative: int = 0
+    vus: int = 0
     normalization_failed: int = 0
     dropped_reasons: dict[str, int] = field(default_factory=dict)
 
@@ -86,8 +91,13 @@ def _review_status_ok(info: dict[str, str]) -> bool:
     return info.get("CLNREVSTAT", "") in _TRUTH_REVIEW_STATUSES
 
 
-def _classify_significance(info: dict[str, str]) -> str | None:
-    """Map CLNSIG to 'positive', 'negative', or None (not a truth label).
+def _classify_significance(
+    info: dict[str, str], include_vus: bool = False
+) -> str | None:
+    """Map CLNSIG to 'positive', 'negative', 'vus' or None (not a truth label).
+
+    'vus' is returned only when ``include_vus`` is set, so the default truth
+    set keeps its two tiers.
 
     A record carrying a conflicting classification is rejected here, since
     the review-status filter already excludes the conflicting tier but a
@@ -100,6 +110,8 @@ def _classify_significance(info: dict[str, str]) -> str | None:
         return "positive"
     if sig in _NEGATIVE_SIG:
         return "negative"
+    if include_vus and sig == _VUS_SIG:
+        return "vus"
     return None
 
 
@@ -141,8 +153,99 @@ def _read_contigs(fasta_path: Path) -> list[tuple[str, int]]:
     return contigs
 
 
-def build_truth_set(clinvar_path: Path, out_dir: Path, fasta_path: Path) -> _Counters:
-    """Construct the truth set from a ClinVar VCF; write VCF + labels + provenance."""
+def _normalise_chrom(chrom: str) -> str:
+    """Convert bare ClinVar chromosome names to chr-prefixed form."""
+    if chrom.startswith("chr"):
+        return chrom
+    return "chrM" if chrom == "MT" else f"chr{chrom}"
+
+
+def _process_record(
+    cols: list[str],
+    counters: _Counters,
+    normalizer: VariantNormalizer,
+    include_vus: bool,
+) -> tuple[str, int, str, str, str, str, str] | None:
+    """Validate, filter and normalise one VCF record.
+
+    Returns ``(chrom, pos, ref, alt, vid, clnsig, label)`` on success,
+    or ``None`` when the record should be skipped.
+    """
+    chrom = _normalise_chrom(cols[0])
+    pos, vid, ref, alt = cols[1], cols[2], cols[3], cols[4]
+
+    if alt in (".", "") or "," in alt:
+        counters.dropped_reasons["multiallelic_or_no_alt"] = (
+            counters.dropped_reasons.get("multiallelic_or_no_alt", 0) + 1
+        )
+        return None
+
+    info = _parse_info(cols[7])
+
+    if not _review_status_ok(info):
+        counters.wrong_review_status += 1
+        return None
+
+    if info.get("CLNSIGCONF"):
+        counters.conflicting += 1
+        return None
+
+    label = _classify_significance(info, include_vus)
+    if label is None:
+        counters.unmapped_significance += 1
+        return None
+
+    try:
+        chrom, pos, ref, alt = normalizer.normalize(chrom, int(pos), ref, alt)
+    except (ValueError, TypeError, KeyError):
+        counters.normalization_failed += 1
+        return None
+
+    return chrom, pos, ref, alt, vid, info.get("CLNSIG", ""), label
+
+
+def _write_record(
+    vcf_fh: TextIO,
+    labels_fh: TextIO,
+    chrom: str,
+    pos: int,
+    ref: str,
+    alt: str,
+    vid: str,
+    clnsig: str,
+    label: str,
+    gene: str,
+    revstat: str,
+) -> None:
+    """Write one truth record to the VCF and the labels TSV."""
+    vcf_fh.write(
+        f"{chrom}\t{pos}\t{vid}\t{ref}\t{alt}\t"
+        f"100\tPASS\tCLNSIG={clnsig};CLNREVSTAT={revstat}\n"
+    )
+    labels_fh.write(f"{chrom}\t{pos}\t{ref}\t{alt}\t{gene}\t{clnsig}\t{label}\n")
+
+
+def _increment_label_counter(counters: _Counters, label: str) -> None:
+    """Count one written record under its truth label."""
+    if label == "positive":
+        counters.positive += 1
+    elif label == "vus":
+        counters.vus += 1
+    else:
+        counters.negative += 1
+
+
+def build_truth_set(
+    clinvar_path: Path,
+    out_dir: Path,
+    fasta_path: Path,
+    include_vus: bool = False,
+) -> _Counters:
+    """Construct the truth set from a ClinVar VCF; write VCF + labels + provenance.
+
+    With ``include_vus`` the expert-panel VUS assertions are kept as a third
+    tier labelled 'vus'. Without it the output is the two-tier set.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     normalizer = VariantNormalizer(fasta_path)
     counters = _Counters()
@@ -175,69 +278,38 @@ def build_truth_set(clinvar_path: Path, out_dir: Path, fasta_path: Path) -> _Cou
             cols = line.rstrip("\n").split("\t")
             if len(cols) < 8:
                 continue
-            chrom, pos, vid, ref, alt = cols[0], cols[1], cols[2], cols[3], cols[4]
-
-            # ClinVar uses bare chromosome names (1, 2, ..., X, Y, MT); the
-            # pipeline and the reference FASTA use chr-prefixed names. Prefix
-            # here so normalization fetches the right contig and the truth-set
-            # keys match pipeline output.
-            if not chrom.startswith("chr"):
-                chrom = "chrM" if chrom == "MT" else f"chr{chrom}"
-
-            # ClinVar uses '.' for ALT on some records (e.g. CNVs); skip them.
-            if alt in (".", "") or "," in alt:
-                counters.dropped_reasons["multiallelic_or_no_alt"] = (
-                    counters.dropped_reasons.get("multiallelic_or_no_alt", 0) + 1
-                )
+            result = _process_record(cols, counters, normalizer, include_vus)
+            if result is None:
                 continue
-
+            chrom, pos, ref, alt, vid, clnsig, label = result
             info = _parse_info(cols[7])
-
-            if not _review_status_ok(info):
-                counters.wrong_review_status += 1
-                continue
-
-            if info.get("CLNSIGCONF"):
-                counters.conflicting += 1
-                continue
-
-            label = _classify_significance(info)
-            if label is None:
-                counters.unmapped_significance += 1
-                continue
-
-            try:
-                norm_chrom, norm_pos, norm_ref, norm_alt = normalizer.normalize(
-                    chrom, int(pos), ref, alt
-                )
-            except (ValueError, TypeError, KeyError):
-                counters.normalization_failed += 1
-                continue
-
-            gene = _gene_symbol(info)
-            clnsig = info.get("CLNSIG", "")
-
-            vcf_fh.write(
-                f"{norm_chrom}\t{norm_pos}\t{vid}\t{norm_ref}\t{norm_alt}\t"
-                f"100\tPASS\tCLNSIG={clnsig};CLNREVSTAT={info.get('CLNREVSTAT', '')}\n"
+            _write_record(
+                vcf_fh,
+                labels_fh,
+                chrom,
+                pos,
+                ref,
+                alt,
+                vid,
+                clnsig,
+                label,
+                _gene_symbol(info),
+                info.get("CLNREVSTAT", ""),
             )
-            labels_fh.write(
-                f"{norm_chrom}\t{norm_pos}\t{norm_ref}\t{norm_alt}\t"
-                f"{gene}\t{clnsig}\t{label}\n"
-            )
+            _increment_label_counter(counters, label)
 
-            if label == "positive":
-                counters.positive += 1
-            else:
-                counters.negative += 1
-
-    _write_provenance(clinvar_path, out_dir, counters)
+    _write_provenance(clinvar_path, out_dir, counters, include_vus)
     return counters
 
 
-def _write_provenance(clinvar_path: Path, out_dir: Path, counters: _Counters) -> None:
+def _write_provenance(
+    clinvar_path: Path,
+    out_dir: Path,
+    counters: _Counters,
+    include_vus: bool = False,
+) -> None:
     """Record the pinned release and exact filters for reproducibility."""
-    provenance = {
+    provenance: dict[str, object] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "clinvar_source": clinvar_path.name,
         "reference": "GRCh38",
@@ -260,6 +332,12 @@ def _write_provenance(clinvar_path: Path, out_dir: Path, counters: _Counters) ->
             "dropped_reasons": counters.dropped_reasons,
         },
     }
+    if include_vus:
+        # Added only for the three-tier set, so the two-tier provenance file
+        # keeps its existing shape.
+        provenance["filters"]["vus_significance"] = [_VUS_SIG]  # type: ignore[index]
+        provenance["counts"]["vus"] = counters.vus  # type: ignore[index]
+        provenance["counts"]["truth_set_size"] += counters.vus  # type: ignore[index]
     (out_dir / "truth_set_provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8"
     )
@@ -277,6 +355,11 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("data/references/GRCh38.primary_assembly.genome.fa"),
         help="Indexed GRCh38 reference FASTA used for left-alignment.",
     )
+    parser.add_argument(
+        "--include-vus",
+        action="store_true",
+        help="Keep expert-panel VUS assertions as a third tier labelled 'vus'.",
+    )
     args = parser.parse_args(argv)
 
     if not args.clinvar.exists():
@@ -286,11 +369,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: reference FASTA not found: {args.fasta}", file=sys.stderr)
         return 1
 
-    counters = build_truth_set(args.clinvar, args.out_dir, args.fasta)
-    size = counters.positive + counters.negative
+    counters = build_truth_set(args.clinvar, args.out_dir, args.fasta, args.include_vus)
+    size = counters.positive + counters.negative + counters.vus
     print(f"Truth set written to {args.out_dir}")
     print(f"  positive (P/LP): {counters.positive}")
     print(f"  negative (B/LB): {counters.negative}")
+    if args.include_vus:
+        print(f"  vus:             {counters.vus}")
     print(f"  total:           {size}")
     return 0
 

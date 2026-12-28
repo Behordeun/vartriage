@@ -35,6 +35,8 @@ uv run python scripts/reproduce_benchmark.py run \
   --out-dir validation_results/reproduce
 ```
 
+`--benchmark` picks the benchmark: `stage3` (the default) or `erepo`. `--truth-dir` and `--expected` default to that benchmark's files in `validation/`. `--skip-verify` continues after an input mismatch and records the mismatch in the manifest.
+
 The first run builds annotation caches for the GTF and REVEL files and takes longer than later runs. The gnomAD lookups go over the network and are stored in `remote_cache.db` inside the output directory. A new output directory therefore starts with an empty cache, so the counts cannot depend on what earlier runs left in `~/.vartriage/remote_cache.db`. Pass `--remote-cache <path>` to reuse a cache from an earlier run of this benchmark, which makes a repeat run work offline.
 
 The script exits with one of these codes:
@@ -50,7 +52,7 @@ The script exits with one of these codes:
 
 `metrics.json` holds the PPV, sensitivity, specificity and NPV with Wilson intervals, the confusion matrix and the raw counts. `manifest.json` sits next to it and records the vartriage version from the installed package and from `pyproject.toml`, the git commit and whether the tree had uncommitted changes, the Python and package versions, the SHA-256 of each input, the lock file hash, the command line and the run time.
 
-Counts are compared exactly. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs, so a difference of one variant is a change in behaviour. The expected figures for v1.4.4 are TP 6,482, FP 6, TN 2,240 and FN 6,063.
+Counts are compared exactly, including the VUS-tier and per-consequence results for `erepo`. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs, so a difference of one variant is a change in behaviour. The expected Stage 3 figures, unchanged since v1.4.4, are TP 6,482, FP 6, TN 2,240 and FN 6,063.
 
 ## When the counts change on purpose
 
@@ -62,6 +64,7 @@ The committed truth set can be rebuilt byte for byte from the pinned ClinVar arc
 
 ```bash
 uv run python scripts/reproduce_benchmark.py rebuild-truth --work-dir /tmp/truth_work
+uv run python scripts/reproduce_benchmark.py rebuild-truth --benchmark erepo --work-dir /tmp/truth_work
 ```
 
 Each file is reported as `identical` or `DIFFERS`, and the exit code is 2 when the archive or either file does not match.
@@ -71,4 +74,5 @@ Each file is reported as `identical` or `DIFFERS`, and the exit code is 2 when t
 - The 127 chrM truth variants have no population frequency because the gnomAD v4.1.1 exomes release has no chrM file.
 - The gnomAD frequencies come from a remote service. The release is fixed, but a run with an empty cache depends on the service being reachable and is slow on a slow link.
 - The `knowledge` files are a seed set of 22 genes for ClinGen validity, HPO and OMIM (15 for actionability), plus the gnomAD v4.0 constraint table for all genes. They are not the full resources.
-- The ClinGen eRepo benchmark in [Validation](validation.md) is not covered by this harness. Its recorded figures come from earlier one-off scripts.
+- The eRepo benchmark (`--benchmark erepo`) leaves out SpliceAI, the ClinVar protein index and ClinVar annotation. SpliceAI scores cannot be pinned for anyone who reruns, and the other two come from ClinVar, which also supplies the truth labels.
+- The v1.2.0 eRepo figures kept in [Validation](validation.md) as history come from earlier one-off scripts and are not reproducible.

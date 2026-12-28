@@ -18,7 +18,7 @@ Tier thresholds on the summed total:
 
     Pathogenic         >= 10
     Likely Pathogenic    6 .. 9
-    VUS                 -5 .. 5
+    VUS                  0 .. 5
     Likely Benign       -6 .. -1
     Benign             <= -7
 

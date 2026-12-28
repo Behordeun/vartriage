@@ -39,33 +39,35 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 | chr22 full annotation (GIAB)   | 50K      | 30 s      | ~670 MB  |
 | chr22 annotation (100K gnomAD) | 130K     | 19.5 s    | 453 MB   |
 
-*Measured on vartriage 0.17.2 and earlier, not re-measured for 1.4.4. The 4M-variant WGS QC row has no recorded source in the repository.*
+*Measured on vartriage 0.17.2 and earlier, not re-measured for 1.5.0. The 4M-variant WGS QC row has no recorded source in the repository.*
 
 Reference files are cached after first parse. Subsequent runs load from cache in seconds.
 
-**Validation (v1.2.0 ClinGen eRepo Expert-Panel Benchmark, 15,334 variants including 6,476 expert P/LP; overall pathogenic sensitivity uses 6,476, the Nonsense, Splice-Site and Missense sensitivities use their own class counts of 2,134, 918 and 3,319, PPV uses the 3,344 P/LP calls, kappa uses all 15,334):** These figures were recorded from one-off scripts that are not in the repository and have not been independently reproduced; see [validation.md](https://github.com/Behordeun/vartriage/blob/main/docs/validation.md).
+**Validation (v1.5.0, ClinVar expert-panel benchmark):** 22,113 ClinVar expert-panel and practice-guideline variants from the 2026-09-28 release (12,545 expert P/LP, 5,621 expert B/LB, 3,947 expert VUS), run through the full pipeline from pinned inputs. Two runs from an empty cache gave identical results, and `scripts/reproduce_benchmark.py run --benchmark erepo` reruns it and checks every count ([Reproducing the benchmarks](docs/reproducing-benchmarks.md)).
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
-| Positive Predictive Value (PPV) | 0.916 | [0.906, 0.925] | 3,344 (P/LP calls) |
-| Overall Pathogenic Sensitivity | 0.473 | [0.461, 0.485] | 6,476 |
-| Nonsense Sensitivity | 0.815 | [0.798, 0.831] | 2,134 |
-| Splice-Site Sensitivity | 0.775 | [0.746, 0.800] | 918 |
-| Missense Sensitivity | 0.185 | [0.172, 0.198] | 3,319 |
-| Cohen's $\kappa$ (unweighted, 5-tier) | 0.135 | [0.126, 0.144] | 15,334 |
+| PPV (P/LP calls against expert P/LP and B/LB) | 0.999 | [0.998, 1.000] | 6,488 |
+| PPV counting P/LP calls on expert VUS as unsupported | 0.985 | [0.981, 0.987] | 6,583 |
+| Overall pathogenic sensitivity | 0.517 | [0.508, 0.525] | 12,545 |
+| Frameshift sensitivity | 0.866 | [0.856, 0.875] | 5,409 |
+| Nonsense sensitivity | 0.781 | [0.763, 0.799] | 2,046 |
+| Missense sensitivity | 0.062 | [0.054, 0.070] | 3,248 |
+| Splice-site sensitivity | 0.000 | [0.000, 0.003] | 1,361 |
+| Specificity | 0.997 | [0.994, 0.999] | 2,246 |
 
-All confidence intervals are 95% Wilson score intervals. Metrics reflect the shipped v1.2.0 production configuration (strict ClinGen SVI point combining, PM2 at Supporting [+1 point] per ClinGen SVI 2020 recommendations, and PVS1 Very Strong gated on established ClinGen loss-of-function disease mechanisms).
+All intervals are 95% Wilson score intervals. The run leaves out SpliceAI (its scores are distributed behind a sign-in and cannot be pinned), so no splice-site variant reaches P/LP. It also leaves out the ClinVar protein index and ClinVar annotation, because ClinVar supplies the truth labels, so PS1, PM5, BP1 and PP5 cannot fire.
 
-**Clinical Positioning & Understanding the Metrics:**
+**Reading the figures:**
 
-VarTriage is engineered as an **research-use computational triage pre-filter and VUS stratifier**, separating high-confidence candidates from variants requiring experimental or manual curation, rather than a standalone diagnostic classifier.
+VarTriage is a research-use computational triage pre-filter and VUS stratifier, not a diagnostic classifier.
 
-- **High Precision (91.6% PPV):** Positive calls (Pathogenic or Likely Pathogenic) are backed by multi-layered, guideline-calibrated evidence. False-positive escalation is strictly contained.
-- **The Missense Bottleneck (18.5% Sensitivity):** Under the ClinGen SVI Bayesian point framework, computational predictors (PP3 at Strong [+4] or Moderate [+2]) paired with population rarity (PM2 at Supporting [+1]) reach at most +3 to +5 points, which lands squarely in the Variant of Uncertain Significance (VUS: 0 to +5 points) tier. Likely Pathogenic requires $\ge +6$ points. In a pure computational triage pipeline lacking patient-level segregation (PS2/PS4) or experimental functional assays (PS3/BS3), isolated in-silico evidence cannot and should not promote missense variants to Likely Pathogenic. Artificially inflating computational weights to chase sensitivity would violate ClinGen SVI calibration and introduce severe false-positive risk into clinical workflows.
-- **High Nonsense Sensitivity (81.5%):** For null variants in genes with an established LoF mechanism, PVS1 fires at Very Strong (+8 points), readily combining with rarity (PM2 Supporting, +1) to achieve guideline-concordant classification.
-- **Cohen's $\kappa$ (0.135):** Unweighted multi-class kappa evaluates five-tier agreement against expert panel assertions that draw upon clinical case histories, family studies, and functional assays. Because VarTriage conservatively holds missense variants lacking functional or case data at VUS, standard unweighted kappa penalizes each P $\to$ VUS triage holding as a total discordance. Directional misclassifications (Pathogenic inverted to Benign or vice versa) remain negligible.
+- **High precision.** Six of 6,488 P/LP calls land on an expert B/LB variant. Counting the 95 P/LP calls on expert VUS as unsupported gives a PPV of 0.985.
+- **Missense ceiling.** Under the ClinGen SVI point system, PP3 at Strong (+4) plus PM2 at Supporting (+1) reaches +5, which is a VUS. Likely Pathogenic needs +6, so a missense variant needs another criterion. In this run only PM1 can supply it, which is why missense sensitivity is 0.062.
+- **Null variants.** Frameshift and nonsense variants in genes with an established loss-of-function mechanism earn PVS1 at Very Strong (+8) and carry most of the true positives.
+- **Expert VUS.** 90.4% of expert VUS stay VUS.
 
-Per-consequence sensitivity and benign recall, and the reasoning behind the missense ceiling, are in [Missense sensitivity and predictor choice](docs/validation.md#missense-sensitivity-and-predictor-choice). See [the validation guide](docs/validation.md) for full stratified breakdowns, concordance analyses, and methodology.
+See [the validation guide](docs/validation.md) for the full breakdown by consequence, the Stage 3 benchmark and the historical runs.
 
 **Known limitations:**
 
@@ -176,7 +178,7 @@ vartriage cohort --manifest samples.tsv --output cohort_results/ \
 
 | Flag               | Default | Description                                                |
 | ------------------ | ------- | ---------------------------------------------------------- |
-| `--min-recurrence` | 2       | Exclude variants seen in more than one sample but fewer than this many. Singletons are kept unless `--no-singletons` is set; values above 2 require `--no-singletons` (exit 2 otherwise) |
+| `--min-recurrence` | 2       | Exclude variants seen fewer times than this threshold      |
 | `--max-af`         | 0.05    | Exclude variants above this population frequency           |
 | `--no-singletons`  | false   | Drop variants seen in only one sample                      |
 | `--parallel`       | false   | Process samples concurrently                               |
@@ -199,7 +201,8 @@ vartriage --vcf patient.vcf.gz --output results.json \
   --gene-annotation gencode.gtf --gnomad gnomad.tsv \
   --inheritance-mode AR
 
-# Only actionable findings (ClinGen curations)
+# Flag ClinGen actionable genes (adds is_actionable, keeps every variant).
+# Use --filter-actionable-only to keep only variants in actionable genes.
 vartriage --vcf patient.vcf.gz --output results.json \
   --gene-annotation gencode.gtf --gnomad gnomad.tsv \
   --flag-actionable
@@ -515,21 +518,21 @@ When only two scores are available, weights redistribute proportionally. Single 
 
 | Tag           | Strength    | Condition                                                                                                        |
 | ------------- | ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| PVS1          | Very Strong | Nonsense/Frameshift in a gene with an established LoF mechanism (ClinGen-curated set), or Splice_Site + SpliceAI > 0.8 |
-| PVS1_Strong   | Strong      | PVS1 downgraded: gene not on the curated LoF-mechanism set, or the null variant escapes NMD (last exon, within 50 nt of the final junction, or single-exon gene) |
+| PVS1          | Very Strong | Nonsense/Frameshift in a LoF-mechanism gene (ClinGen-curated), or Splice_Site + SpliceAI > 0.8                   |
+| PVS1_Strong   | Strong      | PVS1 downgraded: gene not on LoF-mechanism set, or null variant escapes NMD (last exon, final junction, 1-exon)  |
 | PS1           | Strong      | Same amino acid change as ClinVar Pathogenic via different nucleotide (requires protein index + reference FASTA) |
 | PM1           | Moderate    | Missense in a critical functional domain (missense constraint region, gnomAD mis_z > 3.09)                       |
 | PM2           | Supporting  | All population AFs < 0.0001, or absent from gnomAD (population-aware)                                            |
 | PM4           | Moderate    | In-frame insertion/deletion or stop-loss variant in a non-repetitive region                                      |
 | PM5           | Moderate    | Novel missense at amino acid position with known pathogenic missense in ClinVar (requires protein index)         |
-| PP3           | Supporting  | REVEL > 0.644, CADD ≥ 22.7 when REVEL is unavailable, or SpliceAI > 0.5 on splice-adjacent                                                               |
-| PP3_MODERATE  | Moderate    | REVEL > 0.773 (ClinGen-calibrated), or CADD ≥ 28.1 when REVEL is unavailable                                                                               |
+| PP3           | Supporting  | REVEL > 0.644, CADD ≥ 22.7 when REVEL unavailable, or SpliceAI > 0.5 on splice-adjacent                          |
+| PP3_MODERATE  | Moderate    | REVEL > 0.773 (ClinGen-calibrated), or CADD ≥ 28.1 when REVEL unavailable                                        |
 | PP3_STRONG    | Strong      | REVEL > 0.932 (ClinGen-calibrated)                                                                               |
-| PP5           | Supporting  | ClinVar Pathogenic without conflicting Benign (basic format, or non-expert review status)                       |
-| PP5_Strong    | Strong      | ClinVar Pathogenic reviewed by an expert panel (extended review-status format)                                  |
+| PP5           | Supporting  | ClinVar Pathogenic without conflicting Benign (basic format, or non-expert review status)                        |
+| PP5_Strong    | Strong      | ClinVar Pathogenic reviewed by an expert panel (extended review-status format)                                   |
 | BA1           | Standalone  | Any population AF > 5% (standalone Benign, overrides all pathogenic evidence)                                    |
 | BS1           | Strong      | Any population AF > 1% (strong benign)                                                                           |
-| BS2           | Strong      | Homozygous in gnomAD for a dominant-disorder gene (observed in healthy controls)                                |
+| BS2           | Strong      | Homozygous in gnomAD for a dominant-disorder gene (observed in healthy controls)                                 |
 | BP1           | Supporting  | Missense in a gene where LoF is the established mechanism (requires protein index; not loadable from the CLI)    |
 | BP3           | Supporting  | In-frame indel in a repetitive region (requires a repeat flag in the VCF INFO field)                             |
 | BP4           | Supporting  | REVEL < 0.290 (missense) or CADD < 10 (non-missense)                                                             |
@@ -555,21 +558,21 @@ BS2 (strong benign, observed in healthy controls) fires for a variant observed h
 | Field                | Type | Default  | Notes                                                          |
 | -------------------- | ---- | -------- | -------------------------------------------------------------- |
 | gene_annotation_path | Path | required | GTF/GFF                                                        |
-| gnomad_path          | Path | None     | TSV or tabix VCF (.vcf.bgz/.vcf.gz); optional, omit when using remote gnomAD |
+| gnomad_path          | Path | None     | TSV or tabix VCF (.vcf.bgz/.vcf.gz); optional                  |
 | clinvar_path         | Path | None     | TSV                                                            |
 | reference_fasta_path | Path | None     | Indexed FASTA (.fa + .fai) for codon-level consequence calling |
 | batch_size           | int  | 10,000   | 1,000-100,000                                                  |
 
 ### PrioritizationConfig
 
-| Field                | Type  | Default | Notes          |
-| -------------------- | ----- | ------- | -------------- |
-| max_allele_frequency | float | 0.01    | Deprecated, no effect (0.0-1.0 accepted) |
-| spliceai_db_path     | Path  | None    | SpliceAI SQLite database; mutually exclusive with spliceai_scores_path |
-| cadd_scores_path     | Path  | None    | CADD Phred TSV |
-| revel_scores_path    | Path  | None    | REVEL TSV      |
-| spliceai_scores_path | Path  | None    | SpliceAI TSV   |
-| batch_size           | int   | 10,000  | 1,000-100,000  |
+| Field                | Type  | Default | Notes                                              |
+| -------------------- | ----- | ------- | -------------------------------------------------- |
+| max_allele_frequency | float | 0.01    | Deprecated, no effect (0.0-1.0 accepted)           |
+| spliceai_db_path     | Path  | None    | SpliceAI SQLite; mutually exclusive with scores    |
+| cadd_scores_path     | Path  | None    | CADD Phred TSV                                     |
+| revel_scores_path    | Path  | None    | REVEL TSV                                          |
+| spliceai_scores_path | Path  | None    | SpliceAI TSV                                       |
+| batch_size           | int   | 10,000  | 1,000-100,000                                      |
 
 ### ReportConfig
 
@@ -630,7 +633,7 @@ Constructed automatically when `--output-format` is a `clinical-*` value. Requir
 | hpo_terms        | frozenset[str]  | empty    | Patient HPO terms (HP:NNNNNNN format)                   |
 | inheritance_mode | str \| None     | None     | Filter: AD, AR, XL, XLD, XLR, MT                        |
 | flag_actionable  | bool            | False    | Add `is_actionable` to output without filtering         |
-| filter_actionable | bool           | False    | Drop variants in non-actionable genes; intergenic variants pass through |
+| filter_actionable | bool            | False    | Drop variants in non-actionable genes; intergenic pass |
 
 The stage is active whenever `PipelineConfig.knowledge` is set. On the CLI, any of `--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir` sets it.
 
@@ -683,7 +686,7 @@ MLH1
 
 ## Missing data handling
 
-Variants absent from gnomAD are never dropped; they get `frequency_unknown=True` and pass the frequency filter. Same for ClinVar: no match means `clinvar_unknown=True`.
+Variants absent from gnomAD are never dropped; they get `frequency_unknown=True`, and PM2 can still apply. Same for ClinVar: no match means `clinvar_unknown=True`.
 
 A `MissingDataWarning` fires per lookup miss. After a run:
 

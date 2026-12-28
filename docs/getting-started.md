@@ -74,7 +74,7 @@ pipeline = Pipeline(config)
 pipeline.run()
 ```
 
-The output is a JSON file at `candidates.json` with variants ranked by composite pathogenicity score and classified using the ClinGen SVI Bayesian point framework. VarTriage is a research-use computational triage pre-filter: high-confidence pathogenic variants (such as loss-of-function variants in curated haploinsufficient genes) are identified with high PPV (91.6%), while variants lacking orthogonal functional or case-level evidence are retained at VUS for expert review.
+The output is a JSON file at `candidates.json` with variants ranked by composite pathogenicity score and classified using the ClinGen SVI Bayesian point framework. VarTriage is a research-use computational triage pre-filter: high-confidence pathogenic variants (such as loss-of-function variants in curated haploinsufficient genes) are identified with high PPV (0.999 in the v1.5.0 expert-panel benchmark), while variants lacking orthogonal functional or case-level evidence are retained at VUS for expert review.
 
 ## Caching
 
@@ -118,7 +118,7 @@ vartriage --help
 | -------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | VCF file                         | Input variants                                                                    | Your sequencing pipeline (GATK, DeepVariant, etc.)                        |
 | Gene annotation (GTF/GFF)        | Functional consequence assignment                                                 | [GENCODE](https://www.gencodegenes.org/human/)                            |
-| gnomAD frequency file            | Population frequency filtering                                                    | [gnomAD downloads](https://gnomad.broadinstitute.org/downloads)           |
+| gnomAD frequency file            | Population frequency lookup (PM2, BS1 and BA1 evidence)                           | [gnomAD downloads](https://gnomad.broadinstitute.org/downloads)           |
 | ClinVar file (optional)          | Clinical significance lookup                                                      | [ClinVar FTP](https://ftp.ncbi.nlm.nih.gov/pub/clinvar/)                  |
 | CADD scores (optional)           | Pathogenicity scoring                                                             | [CADD download](https://cadd.gs.washington.edu/download)                  |
 | REVEL scores (optional)          | Pathogenicity scoring                                                             | [REVEL download](https://sites.google.com/site/revelgenomics/)            |

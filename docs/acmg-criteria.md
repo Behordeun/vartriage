@@ -30,7 +30,7 @@ If a splice-site variant lacks SpliceAI data, PVS1 is not assigned and "SpliceAI
 
 **Required data:** Functional consequence (from GTF annotation). SpliceAI scores for splice-site variants. The curated LoF-mechanism gene set (bundled by default) for Very Strong determination. Transcript CDS structure (from the GTF annotation already loaded for consequence calling) for the NMD-escape downgrade.
 
-**NMD escape (v0.19.0):** when a transcript CDS index is available, a Very Strong PVS1 for a nonsense or frameshift variant is downgraded to Strong (PVS1_Strong) if the variant escapes nonsense-mediated decay: it falls in the last exon, within 50 nt of the final exon-exon junction, or in a single-exon gene. Such a variant may produce a truncated but partially functional protein, so the Very Strong assignment is not warranted. The downgrade only ever lowers strength and never applies to a non-null variant. When no transcript structure is available the strength is unchanged and `transcript_structure` is recorded as a missing source for any Very Strong PVS1.
+**NMD escape (v0.19.0):** when a transcript CDS index is available, a Very Strong PVS1 for a nonsense or frameshift variant is downgraded to Strong (PVS1_Strong) if the variant escapes nonsense-mediated decay: it falls in the last exon, within 50 nt of the final exon-exon junction, or in a single-exon gene. Such a variant may produce a truncated but partially functional protein, so the Very Strong assignment is not warranted. The downgrade only ever lowers strength and never applies to a non-null variant. When no transcript structure is available the strength is unchanged and `transcript_structure` is recorded as a missing source for any Very Strong nonsense or frameshift PVS1.
 
 ### PS1 (Strong)
 
@@ -150,7 +150,7 @@ When the reference uses the basic format (no `review_status` column), every Path
 
 Allele frequency is above 5% in any gnomAD population.
 
-This is standalone evidence: BA1 alone classifies a variant as Benign without needing any other criteria. It represents a hard frequency ceiling above which pathogenicity is implausible for Mendelian disease. BA1 overrides unconditionally: when BA1 fires, the classification is Benign regardless of any co-occurring pathogenic evidence (PVS1, PM2, etc.). This override is applied before conflict detection in the combining rules.
+This is standalone evidence: BA1 alone classifies a variant as Benign without needing any other criteria. It represents a hard frequency ceiling above which pathogenicity is implausible for Mendelian disease. BA1 overrides unconditionally: when BA1 fires, the classification is Benign regardless of any co-occurring pathogenic evidence (PVS1, PM2, etc.). BA1 short-circuits to Benign before the point total is evaluated.
 
 Uses population-specific frequencies. If the highest population-specific AF (AFR, AMR, ASJ, EAS, FIN, NFE, SAS) exceeds 5%, BA1 fires. The global AF is used only when no population-specific value exists.
 
@@ -184,6 +184,7 @@ Missense variant in a gene for which primarily truncating variants are known to 
 ACMG/AMP 2015 BP1 provides supporting benign evidence (-1 point) for missense changes in genes where loss-of-function (truncating) alterations are the established mechanism of disease, and missense variants are not known to be pathogenic.
 
 Fires when:
+
 1. Consequence is Missense.
 2. The gene has an established loss-of-function disease mechanism (present in the ClinGen-curated `lof_gene_list`). Without a gene list, `lof_mechanism_genes` is recorded as a missing source.
 3. Missense variants in this gene are not an established pathogenic mechanism:
@@ -205,6 +206,7 @@ ACMG/AMP 2015 BP3 provides supporting benign evidence (-1 point) for in-frame in
 When BP3 fires, pathogenic length-change evidence (PM4) is suppressed so the variant does not simultaneously claim pathogenic and benign length-variation evidence.
 
 Fires when:
+
 1. Consequence is In_Frame_Insertion or In_Frame_Deletion.
 2. Variant is annotated as falling in a repetitive sequence region (`REPEAT`, `IN_REPEAT`, `REPETITIVE`, `SIMPLE_REPEAT`, `STR`, `RMSK` in VCF INFO, set to true or 1).
 3. Variant does not overlap a missense-constrained domain (PM1) and has no computational pathogenic prediction (PP3).
@@ -405,7 +407,7 @@ To see the impact: re-run your existing analyses with v0.14.0 and diff the class
 
 ### New criteria (additive)
 
-PS1 and PM5 only fire when a protein index is provided. Without it, classification behavior is identical to v0.13.0. You can upgrade the package and only enable PS1/PM5 when you're ready to prepare the protein index.
+PS1 and PM5 only fire when a protein index is provided. Without it they are omitted and `ClinVar_protein_index` is recorded as a missing source; the rest of classification is unaffected.
 
 ## Evidence strength map
 
@@ -457,8 +459,9 @@ Common missing data patterns:
 | gnomAD_constraint | PM1 | Provide gene knowledge data (`--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir`) |
 | gnomAD_homozygotes | BS2 | Provide gnomAD homozygote counts (nhomalt / AC_Hom) |
 | transcript_structure | PVS1 NMD-escape downgrade | Provide the GTF annotation (loaded for consequence calling) |
-| REVEL | PP3, BP4 | Provide REVEL scores TSV |
+| REVEL | PP3 (only when no REVEL, SpliceAI or CADD score exists), BP4 (missense with neither REVEL nor CADD) | Provide REVEL scores TSV |
 | SpliceAI | PVS1 (splice), PP3 (only when no REVEL, SpliceAI or CADD score exists) | Provide SpliceAI scores TSV |
+| CADD | PP3 (only when no REVEL, SpliceAI or CADD score exists) | Provide CADD scores TSV or `--cadd-remote` |
 | ClinVar | PP5 | Provide ClinVar annotation file |
 | ClinVar_protein_index | PS1, PM5 | Generate and provide the protein index |
 | codon_resolution | PS1, PM5 | Provide reference FASTA |

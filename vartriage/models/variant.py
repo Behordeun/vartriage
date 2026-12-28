@@ -160,7 +160,7 @@ class EvidenceTag(Enum):
     PVS1 : str
         Very Strong evidence: null variant (nonsense or frameshift).
     PM2 : str
-        Moderate evidence: absent from population controls.
+        Supporting evidence (ClinGen SVI 2020): absent or rare in population controls.
     PP3 : str
         Supporting evidence: computational pathogenicity prediction.
     PP5 : str

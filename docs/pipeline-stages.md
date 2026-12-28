@@ -8,7 +8,7 @@
 
 Stages in brackets are optional. They activate based on configuration:
 
-- `QCPreflight` activates when `PipelineConfig.qc` is set (via `--assay-type`); skipped with `--skip-qc`
+- `QCPreflight` runs by default from the CLI (`--assay-type` picks the threshold preset) and is skipped with `--skip-qc`; from Python it runs only when `PipelineConfig.qc` is set
 - `SampleExtractor` activates with `--sample` (mutually exclusive with InheritanceFilter)
 - `InheritanceFilter` activates with `--proband/--mother/--father`
 - `RegionFilter` activates with `--regions`
@@ -111,7 +111,7 @@ Restricts analysis to variants overlapping genomic intervals from a BED file.
 **Errors:**
 
 - `FileNotFoundError` if BED file does not exist
-- `ValueError` if BED file is malformed (fewer than 3 columns, non-numeric coordinates)
+- `ParseError` if the BED file is malformed (fewer than 3 columns, non-numeric coordinates)
 
 **Configuration:** `RegionFilterConfig(bed_path=Path("target_regions.bed"))`
 
@@ -215,7 +215,7 @@ When gnomAD data includes per-population columns (AFR, AMR, ASJ, EAS, FIN, NFE, 
 - Remote gnomAD lookup failed (network error or open circuit breaker): `allele_frequency=None`, `frequency_unknown=False`, `frequency_state=LOOKUP_FAILED`, emits `MissingDataWarning(reason="lookup_failed")`, does not fire PM2.
 - Variant not in ClinVar: `clinvar_assertion=None`, `clinvar_unknown=True`, emits `MissingDataWarning`.
 
-**Configuration:** `AnnotationConfig(gene_annotation_path, gnomad_path, clinvar_path=None, batch_size=10_000)`
+**Configuration:** `AnnotationConfig(gene_annotation_path, gnomad_path=None, clinvar_path=None, reference_fasta_path=None, batch_size=10_000)`
 
 ## Gene Filtering (optional)
 
@@ -298,7 +298,7 @@ The score is the maximum of whichever of these are available (the variant's cons
 
 This is the recommended ranking method. `composite_rank` (legacy weighted average) is kept for backward compatibility but deprecated. Both are present in output; no removal version is set for `composite_rank`.
 
-**Configuration:** `PrioritizationConfig(max_allele_frequency=0.01, cadd_scores_path=None, revel_scores_path=None, spliceai_scores_path=None, batch_size=10_000)`
+**Configuration:** `PrioritizationConfig(max_allele_frequency=0.01, cadd_scores_path=None, revel_scores_path=None, spliceai_scores_path=None, spliceai_db_path=None, batch_size=10_000)`. `spliceai_scores_path` and `spliceai_db_path` are mutually exclusive, and `max_allele_frequency` has no effect
 
 ## ACMG Classification
 
@@ -326,7 +326,8 @@ Pathogenic criteria:
 | PP3 | Supporting | REVEL > 0.644, SpliceAI > 0.5 on a splice-adjacent variant, or CADD Phred >= 22.7 when no REVEL score is available |
 | PP3 | Moderate | REVEL > 0.773 (ClinGen-calibrated, Pejaver et al. 2022), or CADD Phred >= 28.1 when no REVEL score is available |
 | PP3 | Strong | REVEL > 0.932 (Pejaver et al. 2022) |
-| PP5 | Supporting | ClinVar Pathogenic, no conflicting Benign/Likely_Benign |
+| PP5 | Supporting | ClinVar Pathogenic, no conflicting Benign/Likely_Benign. No PP5 when the review status is no assertion criteria or conflicting |
+| PP5_Strong | Strong | ClinVar Pathogenic with review status "reviewed by expert panel" |
 
 Benign criteria:
 

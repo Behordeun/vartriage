@@ -287,7 +287,8 @@ vartriage \
   --inheritance-mode AR \
   --use-bundles
 
-# Only ClinGen actionable findings
+# Flag ClinGen actionable genes (keeps every variant; use
+# --filter-actionable-only to drop the rest)
 vartriage \
   --vcf patient.vcf.gz \
   --output results.json \

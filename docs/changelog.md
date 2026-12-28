@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+
+- **Reproducible eRepo benchmark**: `scripts/reproduce_benchmark.py --benchmark erepo` runs a 22,113-variant ClinVar expert-panel benchmark from the same pinned inputs as Stage 3 and compares every count with `validation/expected_erepo.json`. The truth set is the Stage 3 set plus the 3,947 expert-panel VUS assertions, committed under `validation/erepo_truth_set/` and rebuilt byte for byte by `rebuild-truth --benchmark erepo`. Two runs from an empty gnomAD cache gave identical results.
+- **VUS tier and per-consequence results in the benchmark runner**: a truth label of `vus` is kept out of TP, FP, TN and FN, so the binary metrics do not change. The report adds how expert VUS were called, a PPV that counts P/LP calls on expert VUS as unsupported, and a three-tier kappa. `run_benchmark.py --stratify` adds sensitivity and benign recall by consequence.
+- **`build_truth_set.py --include-vus`**: keeps expert-panel `Uncertain_significance` assertions as a third tier. Without the flag the output is unchanged.
+
+### Removed
+
+- `scripts/validate_clingen_erepo.py`, `scripts/validate_erepo.py` and `scripts/erepo_validation.sh`. They no longer ran against the classifier API, and the eRepo benchmark now runs through the harness.
+
+### Documentation
+
+- **eRepo figures replaced**: the README and docs now report the v1.5.0 eRepo benchmark (PPV 0.999, or 0.985 counting P/LP calls on expert VUS as unsupported; sensitivity 0.517; missense 0.062; splice site 0.000 without SpliceAI). The v1.2.0 figures (PPV 0.916, sensitivity 0.473) move to the historical runs, marked as not reproducible. The run leaves out SpliceAI, the ClinVar protein index and ClinVar annotation, and the docs say why.
+- **Accuracy pass**: corrected the supported versions in `SECURITY.md`; the `--flag-actionable` examples, which do not filter; the frequency-filter wording, since no frequency gate runs; the bundle config example, which listed keys nothing reads; the remote cache ids since v1.5.0; the PP3 and BP4 missing-source table; the BA1 note; the PS1 and PM5 migration note; the cache API in `architecture.md`, which named a function that does not exist; the `runtime_checkable` claim; the QC default, BED error type, config signatures and the missing `PP5_Strong` row in `pipeline-stages.md`; the mitochondrial component names; the GIAB full-genome command and output names; and docstrings that still described PM2 as Moderate, PVS1 as pLI-gated and the VUS point band as -5 to 5.
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

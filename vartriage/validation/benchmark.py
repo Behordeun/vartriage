@@ -10,6 +10,13 @@ P/LP call, judged on its CI lower bound. A VUS prediction is a non-call:
 on a positive truth variant it is a miss (false negative for sensitivity),
 on a negative truth variant it is neither a true negative nor a false
 positive, and it is always counted and reported separately.
+
+A truth set may carry a third label, 'vus', for expert-panel VUS assertions.
+Those variants stay out of TP/FP/TN/FN, so sensitivity, specificity, PPV and
+NPV mean the same thing with or without them. They are reported in
+``BenchmarkReport.vus_tier``: how often an expert VUS was called P/LP, VUS or
+B/LB, a PPV that counts P/LP calls on expert VUS as unsupported, and a
+three-tier kappa. ``stratify=True`` adds per-consequence results.
 """
 
 from __future__ import annotations
@@ -24,6 +31,7 @@ from vartriage.models.variant import ACMGClassification, ClassifiedVariant
 
 _POSITIVE = "positive"
 _NEGATIVE = "negative"
+_VUS = "vus"
 
 _PATHOGENIC_CALL: frozenset[ACMGClassification] = frozenset(
     {ACMGClassification.PATHOGENIC, ACMGClassification.LIKELY_PATHOGENIC}
@@ -96,6 +104,8 @@ class BenchmarkReport:
     cohen_kappa: float
     confusion: dict[str, dict[str, int]]
     counts: dict[str, int] = field(default_factory=dict)
+    vus_tier: dict[str, object] | None = None
+    by_consequence: dict[str, dict[str, object]] | None = None
 
 
 def _load_labels(labels_path: Path) -> dict[tuple[str, int, str, str], str]:
@@ -117,19 +127,68 @@ def _coordinate_key(classified: ClassifiedVariant) -> tuple[str, int, str, str]:
 
 
 def _truth_tier(label: str) -> str:
-    """Represent a binary truth label at its canonical five-tier endpoint."""
-    return (
-        ACMGClassification.PATHOGENIC.value
-        if label == _POSITIVE
-        else ACMGClassification.BENIGN.value
-    )
+    """Represent a truth label at its canonical five-tier endpoint."""
+    if label == _POSITIVE:
+        return ACMGClassification.PATHOGENIC.value
+    if label == _VUS:
+        return ACMGClassification.VUS.value
+    return ACMGClassification.BENIGN.value
+
+
+def _three_tier(classification: ACMGClassification) -> str:
+    """Collapse a five-tier call to P/LP, VUS or B/LB."""
+    if classification in _PATHOGENIC_CALL:
+        return "P/LP"
+    if classification in _BENIGN_CALL:
+        return "B/LB"
+    return "VUS"
+
+
+_THREE_TIER_TRUTH = {_POSITIVE: "P/LP", _VUS: "VUS", _NEGATIVE: "B/LB"}
+
+
+@dataclass
+class _StratumCounts:
+    """Per-consequence tallies for the stratified report."""
+
+    positive: int = 0
+    positive_called: int = 0
+    negative: int = 0
+    negative_called_benign: int = 0
+    vus: int = 0
+    vus_called_pathogenic: int = 0
+
+    def as_dict(self) -> dict[str, object]:
+        sensitivity = _metric("sensitivity", self.positive_called, self.positive)
+        benign_recall = _metric(
+            "benign_recall", self.negative_called_benign, self.negative
+        )
+        return {
+            "expert_p_lp": self.positive,
+            "sensitivity": _metric_dict(sensitivity),
+            "expert_b_lb": self.negative,
+            "benign_recall": _metric_dict(benign_recall),
+            "expert_vus": self.vus,
+            "vus_called_p_lp": self.vus_called_pathogenic,
+        }
+
+
+def _metric_dict(metric: MetricWithCI) -> dict[str, object]:
+    return {
+        "value": round(metric.value, 4),
+        "ci_low": round(metric.low, 4),
+        "ci_high": round(metric.high, 4),
+        "n": metric.denominator,
+    }
 
 
 class BenchmarkRunner:
     """Run the classifier over a truth set and compute accuracy metrics."""
 
-    def __init__(self, labels_path: Path) -> None:
+    def __init__(self, labels_path: Path, stratify: bool = False) -> None:
         self._labels = _load_labels(labels_path)
+        self._stratify = stratify
+        self._has_vus = any(label == _VUS for label in self._labels.values())
 
     def evaluate(
         self, classified_stream: Iterator[ClassifiedVariant]
@@ -148,6 +207,9 @@ class BenchmarkRunner:
             t.value: {u.value: 0 for u in _TIERS} for t in _TIERS
         }
         kappa_pairs: list[tuple[str, str]] = []
+        three_tier_pairs: list[tuple[str, str]] = []
+        vus_calls: Counter[str] = Counter()
+        strata: dict[str, _StratumCounts] = {}
 
         for classified in classified_stream:
             key = _coordinate_key(classified)
@@ -164,9 +226,33 @@ class BenchmarkRunner:
             confusion[predicted.value][truth_tier] += 1
             kappa_pairs.append((predicted.value, truth_tier))
 
+            three_tier_pairs.append((_three_tier(predicted), _THREE_TIER_TRUTH[label]))
+            if self._stratify:
+                consequence = classified.scored.annotated.consequence.value
+                _tally_stratum(
+                    strata.setdefault(consequence, _StratumCounts()), label, predicted
+                )
+            if label == _VUS:
+                vus_calls[_three_tier(predicted)] += 1
+                continue
+
             tp, fp, tn, fn, vus_on_positive, vus_on_negative = _update_counts(
                 label, predicted, tp, fp, tn, fn, vus_on_positive, vus_on_negative
             )
+
+        vus_tier = None
+        if self._has_vus:
+            called_pathogenic_on_vus = vus_calls["P/LP"]
+            vus_tier = {
+                "expert_vus_matched": sum(vus_calls.values()),
+                "called_p_lp": called_pathogenic_on_vus,
+                "called_vus": vus_calls["VUS"],
+                "called_b_lb": vus_calls["B/LB"],
+                "ppv_counting_vus_as_unsupported": _metric_dict(
+                    _metric("ppv_all", tp, tp + fp + called_pathogenic_on_vus)
+                ),
+                "cohen_kappa_3tier": round(_cohen_kappa(three_tier_pairs), 4),
+            }
 
         return BenchmarkReport(
             truth_total=len(self._labels),
@@ -186,7 +272,28 @@ class BenchmarkRunner:
                 "vus_on_positive": vus_on_positive,
                 "vus_on_negative": vus_on_negative,
             },
+            vus_tier=vus_tier,
+            by_consequence=(
+                {name: strata[name].as_dict() for name in sorted(strata)}
+                if self._stratify
+                else None
+            ),
         )
+
+
+def _tally_stratum(
+    stratum: _StratumCounts, label: str, predicted: ACMGClassification
+) -> None:
+    """Add one matched variant to its consequence stratum."""
+    if label == _POSITIVE:
+        stratum.positive += 1
+        stratum.positive_called += predicted in _PATHOGENIC_CALL
+    elif label == _VUS:
+        stratum.vus += 1
+        stratum.vus_called_pathogenic += predicted in _PATHOGENIC_CALL
+    else:
+        stratum.negative += 1
+        stratum.negative_called_benign += predicted in _BENIGN_CALL
 
 
 def _update_counts(

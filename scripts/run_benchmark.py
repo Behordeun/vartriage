@@ -49,6 +49,12 @@ def _report_to_dict(report: BenchmarkReport, scope: str) -> dict:
         "cohen_kappa": round(report.cohen_kappa, 4),
         "counts": report.counts,
         "confusion": report.confusion,
+        **({"vus_tier": report.vus_tier} if report.vus_tier is not None else {}),
+        **(
+            {"by_consequence": report.by_consequence}
+            if report.by_consequence is not None
+            else {}
+        ),
     }
 
 
@@ -86,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help="Optional path to directory containing knowledge base TSVs.",
+    )
+    parser.add_argument(
+        "--stratify",
+        action="store_true",
+        help="Add per-consequence sensitivity and benign recall to the output.",
     )
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--scope", default="harness")
@@ -137,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     pipeline = Pipeline(config)
-    runner = BenchmarkRunner(args.labels)
+    runner = BenchmarkRunner(args.labels, stratify=args.stratify)
     report = runner.evaluate(pipeline.run_to_classification())
 
     result = _report_to_dict(report, args.scope)

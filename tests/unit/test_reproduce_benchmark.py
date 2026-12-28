@@ -402,3 +402,79 @@ def test_missing_required_arguments_exit_with_the_usage_status() -> None:
         repro.main(["run"])
 
     assert raised.value.code == repro.EXIT_USAGE
+
+
+def test_erepo_truth_set_files_match_the_lock() -> None:
+    lock = repro.load_json(repro.DEFAULT_LOCK)
+    spec = repro.BENCHMARKS["erepo"]
+
+    checks = repro.check_inputs(
+        lock,
+        references_dir=PROJECT_ROOT / "data" / "references",
+        truth_dir=spec.truth_dir,
+        knowledge_dir=repro.DEFAULT_KNOWLEDGE_DIR,
+        truth_key=spec.truth_key,
+    )
+
+    truth = [c for c in checks if c.name.startswith(f"{spec.truth_key}/")]
+    assert len(truth) == len(lock[spec.truth_key])
+    assert all(c.is_match for c in truth), [c.name for c in truth if not c.is_match]
+
+
+def test_erepo_benchmark_asks_for_vus_tier_and_stratified_output() -> None:
+    spec = repro.BENCHMARKS["erepo"]
+
+    assert "--stratify" in spec.runner_flags
+    assert "--include-vus" in spec.builder_flags
+    assert spec.expected.name == "expected_erepo.json"
+
+
+@pytest.mark.parametrize("benchmark", sorted(repro.BENCHMARKS))
+def test_benchmark_choice_sets_the_default_truth_dir_and_expected_file(
+    tmp_path: Path, benchmark: str
+) -> None:
+    args = repro.build_parser().parse_args(
+        [
+            "run",
+            "--benchmark", benchmark,
+            "--references-dir", str(tmp_path),
+            "--out-dir", str(tmp_path / "out"),
+        ]
+    )  # fmt: skip
+
+    resolved = repro.resolve_benchmark_defaults(args)
+
+    assert resolved.truth_dir == repro.BENCHMARKS[benchmark].truth_dir
+    assert resolved.expected == repro.BENCHMARKS[benchmark].expected
+
+
+def test_explicit_truth_dir_overrides_the_benchmark_default(tmp_path: Path) -> None:
+    args = repro.build_parser().parse_args(
+        [
+            "verify",
+            "--benchmark", "erepo",
+            "--references-dir", str(tmp_path),
+            "--truth-dir", str(tmp_path / "mine"),
+        ]
+    )  # fmt: skip
+
+    assert repro.resolve_benchmark_defaults(args).truth_dir == tmp_path / "mine"
+
+
+def test_expected_erepo_counts_are_consistent_with_the_confusion_matrix() -> None:
+    expected = repro.load_json(repro.BENCHMARKS["erepo"].expected)
+    counts = expected["counts"]
+    confusion = expected["confusion"]
+    tier = expected["vus_tier"]
+
+    positive_truth = sum(row.get("Pathogenic", 0) for row in confusion.values())
+    vus_truth = sum(row.get("VUS", 0) for row in confusion.values())
+    called_positive = (
+        confusion["Pathogenic"]["Pathogenic"]
+        + confusion["Likely_Pathogenic"]["Pathogenic"]
+    )
+
+    assert counts["tp"] == called_positive
+    assert counts["tp"] + counts["fn"] == positive_truth
+    assert tier["expert_vus_matched"] == vus_truth
+    assert tier["called_p_lp"] + tier["called_vus"] + tier["called_b_lb"] == vus_truth
