@@ -22,7 +22,7 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 - Gene-disease linkage: OMIM, ClinGen validity, HPO phenotype matching, gnomAD constraint, actionability
 - Phenotype-driven: `--hpo-terms` boosts variants in genes matching patient symptoms
 - Trio-aware: de novo, dominant, recessive, compound het, X-linked
-- ACMG Secondary Findings (SF v3.2): screens 71 medically actionable genes
+- ACMG Secondary Findings (SF v3.2): screens 81 medically actionable genes
 - Score bundle downloader: `vartriage bundle download --bundle clinvar` fetches and prepares reference files
 - API mode: annotate gene panels via Ensembl VEP + ClinVar + gnomAD API with zero local files
 - Outputs: JSON, CSV, PDF, HTML clinical reports, IGV-loadable annotated VCF

@@ -1,25 +1,34 @@
 # ACMG Secondary Findings v3.2 Gene List
-# Source: Miller et al., Genet Med 2023
+# Source: Miller et al., Genet Med 2023;25(8):100866 (doi:10.1016/j.gim.2023.100866), Table 1
 # 81 genes recommended for reporting of secondary findings
 ACTA2
 ACTC1
+ACVRL1
 APC
 APOB
 ATP7B
+BAG3
 BMPR1A
 BRCA1
 BRCA2
 BTD
 CACNA1S
+CALM1
+CALM2
+CALM3
 CASQ2
 COL3A1
+DES
 DSC2
 DSG2
 DSP
+ENG
 FBN1
 FLNC
+GAA
 GLA
 HFE
+HNF1A
 KCNH2
 KCNQ1
 LDLR
@@ -41,11 +50,10 @@ PALB2
 PCSK9
 PKP2
 PMS2
-POLD1
-POLE
 PRKAG2
 PTEN
 RB1
+RBM20
 RET
 RPE65
 RYR1
@@ -60,7 +68,9 @@ SMAD4
 STK11
 TGFBR1
 TGFBR2
+TMEM127
 TMEM43
+TNNC1
 TNNI3
 TNNT2
 TP53
