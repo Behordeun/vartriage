@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -166,8 +167,8 @@ def test_expected_counts_are_consistent_with_the_confusion_matrix() -> None:
     counts = expected["counts"]
     confusion = expected["confusion"]
 
-    positive_truth = sum(row["Pathogenic"] for row in confusion.values())
-    negative_truth = sum(row["Benign"] for row in confusion.values())
+    positive_truth = sum(row.get("Pathogenic", 0) for row in confusion.values())
+    negative_truth = sum(row.get("Benign", 0) for row in confusion.values())
     called_positive = (
         confusion["Pathogenic"]["Pathogenic"]
         + confusion["Likely_Pathogenic"]["Pathogenic"]
@@ -180,60 +181,112 @@ def test_expected_counts_are_consistent_with_the_confusion_matrix() -> None:
     assert counts["vus_on_negative"] == confusion["VUS"]["Benign"]
 
 
-class _FlakyRangeHandler(BaseHTTPRequestHandler):
-    """Serves a payload but drops the first full-body response part-way through."""
+def _make_flaky_handler(payload: bytes, drop_after: int):
+    """Build a handler class with its own state, so tests never share it.
 
-    payload: bytes = b""
-    drop_after: int = 0
-    dropped: bool = False
+    The first full-body request is cut off after ``drop_after`` bytes. A second
+    request without a Range header is refused, so a downloader that restarts from
+    byte zero fails the test instead of passing by luck.
+    """
+    state = {"dropped": False, "requested_ranges": []}
 
-    def log_message(self, *_args: object) -> None:
-        return
-
-    def do_GET(self) -> None:
-        cls = type(self)
-        header = self.headers.get("Range")
-        start = int(header.split("=")[1].rstrip("-")) if header else 0
-        body = cls.payload[start:]
-        self.send_response(206 if header else 200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        if not cls.dropped and start == 0:
-            cls.dropped = True
-            self.wfile.write(body[: cls.drop_after])
-            self.wfile.flush()
-            self.close_connection = True
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args: object) -> None:
             return
-        self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            header = self.headers.get("Range")
+            state["requested_ranges"].append(header)
+            if header is None and state["dropped"]:
+                self.send_error(400, "restart without Range")
+                return
+            start = int(header.split("=")[1].split("-")[0]) if header else 0
+            body = payload[start:]
+            self.send_response(206 if header else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if not state["dropped"]:
+                state["dropped"] = True
+                self.wfile.write(body[:drop_after])
+                self.wfile.flush()
+                self.close_connection = True
+                return
+            self.wfile.write(body)
+
+    return Handler, state
 
 
 @pytest.fixture
-def flaky_server() -> object:
+def flaky_server():
     payload = bytes(range(256)) * 400
-    _FlakyRangeHandler.payload = payload
-    _FlakyRangeHandler.drop_after = len(payload) // 3
-    _FlakyRangeHandler.dropped = False
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _FlakyRangeHandler)
+    drop_after = len(payload) // 3
+    handler, state = _make_flaky_handler(payload, drop_after)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield server, payload
+    yield server, payload, drop_after, state
     server.shutdown()
     server.server_close()
 
 
-def test_download_resumes_after_server_closes_early(
+def test_download_resumes_from_the_received_offset_after_server_closes_early(
     flaky_server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    server, payload = flaky_server
+    server, payload, drop_after, state = flaky_server
     monkeypatch.setattr(fetcher, "RETRY_PAUSE_SECONDS", 0)
     url = f"http://127.0.0.1:{server.server_address[1]}/file.bin"
     destination = tmp_path / "file.bin"
 
-    fetcher.download_with_resume(url, destination, len(payload))
+    fetcher.download_with_resume(
+        url, destination, len(payload), allowed_schemes=("http",)
+    )
 
-    assert _FlakyRangeHandler.dropped, "server never truncated, resume not exercised"
+    assert state["dropped"], "server never truncated, resume not exercised"
+    assert state["requested_ranges"][-1] == f"bytes={drop_after}-", (
+        "retry must ask for the bytes after the ones already on disk"
+    )
     assert destination.read_bytes() == payload, (
         "resumed download must be byte-identical"
+    )
+
+
+def test_download_rejects_a_url_scheme_outside_the_allowlist(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="not allowed"):
+        fetcher.download_with_resume("file:///etc/hosts", tmp_path / "hosts", 10)
+
+
+@pytest.mark.parametrize("name", ["../escape.bin", "/tmp/absolute.bin", "a/../../b"])
+def test_safe_child_rejects_names_that_leave_the_directory(
+    tmp_path: Path, name: str
+) -> None:
+    with pytest.raises(ValueError, match="outside"):
+        fetcher.safe_child(tmp_path, name)
+
+
+def test_safe_child_accepts_a_plain_file_name(tmp_path: Path) -> None:
+    assert fetcher.safe_child(tmp_path, "ok.bin") == (tmp_path / "ok.bin").resolve()
+
+
+def test_full_size_download_with_the_wrong_hash_is_removed(tmp_path: Path) -> None:
+    payload = b"not the locked bytes"
+    entry = {
+        "file": "out.txt",
+        "sha256": "0" * 64,
+        "source": {
+            "url": "https://example.invalid/archive.gz",
+            "download_name": "archive.gz",
+            "size_bytes": len(payload),
+            "sha256": "1" * 64,
+            "derive": "gunzip",
+        },
+    }
+    (tmp_path / "archive.gz").write_bytes(payload)
+
+    with pytest.raises(RuntimeError, match="does not match"):
+        fetcher.prepare_reference("sample", entry, tmp_path, keep=False)
+
+    assert not (tmp_path / "archive.gz").exists(), (
+        "a bad full-size download must be deleted so the next run fetches it again"
     )
 
 
@@ -270,3 +323,82 @@ def test_ensure_fasta_index_ignores_files_that_are_not_fasta(tmp_path: Path) -> 
     fetcher.ensure_fasta_index(table)
 
     assert not (tmp_path / "scores.tsv.fai").exists()
+
+
+def test_ensure_fasta_index_rebuilds_an_index_older_than_the_fasta(
+    tmp_path: Path,
+) -> None:
+    import os
+
+    fasta = tmp_path / "ref.fa"
+    fasta.write_text(">chr1\nACGTACGT\n", encoding="utf-8")
+    fetcher.ensure_fasta_index(fasta)
+    index = tmp_path / "ref.fa.fai"
+    os.utime(index, (1, 1))
+    fasta.write_text(">chr1\nACGTACGTAC\n", encoding="utf-8")
+
+    fetcher.ensure_fasta_index(fasta)
+
+    assert index.read_text(encoding="utf-8").split("\t")[1] == "10", (
+        "stale index must be rebuilt for the new sequence length"
+    )
+
+
+def test_run_without_an_expected_file_is_an_error_unless_no_compare(
+    layout, tmp_path: Path
+) -> None:
+    references, truth, knowledge = layout
+    lock_path = tmp_path / "lock.json"
+    lock_path.write_text(json.dumps(_tiny_lock(references, truth, knowledge)))
+
+    status = repro.main(
+        [
+            "run",
+            "--references-dir", str(references),
+            "--truth-dir", str(truth),
+            "--knowledge-dir", str(knowledge),
+            "--lock", str(lock_path),
+            "--out-dir", str(tmp_path / "out"),
+            "--expected", str(tmp_path / "missing.json"),
+        ]
+    )  # fmt: skip
+
+    assert status == repro.EXIT_USAGE, "a missing baseline must not pass silently"
+
+
+def test_failed_run_removes_results_left_by_an_earlier_run(
+    layout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    references, truth, knowledge = layout
+    lock_path = tmp_path / "lock.json"
+    lock_path.write_text(json.dumps(_tiny_lock(references, truth, knowledge)))
+    expected = tmp_path / "expected.json"
+    expected.write_text("{}")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    (out_dir / "metrics.json").write_text("{}")
+    (out_dir / "manifest.json").write_text("{}")
+    monkeypatch.setattr(repro, "run_benchmark_cli", lambda *_a, **_k: 1)
+
+    status = repro.main(
+        [
+            "run",
+            "--references-dir", str(references),
+            "--truth-dir", str(truth),
+            "--knowledge-dir", str(knowledge),
+            "--lock", str(lock_path),
+            "--out-dir", str(out_dir),
+            "--expected", str(expected),
+        ]
+    )  # fmt: skip
+
+    assert status == repro.EXIT_USAGE
+    assert not (out_dir / "metrics.json").exists(), "stale metrics must be removed"
+    assert not (out_dir / "manifest.json").exists(), "stale manifest must be removed"
+
+
+def test_missing_required_arguments_exit_with_the_usage_status() -> None:
+    with pytest.raises(SystemExit) as raised:
+        repro.main(["run"])
+
+    assert raised.value.code == repro.EXIT_USAGE

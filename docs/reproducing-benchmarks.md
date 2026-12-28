@@ -35,14 +35,14 @@ uv run python scripts/reproduce_benchmark.py run \
   --out-dir validation_results/reproduce
 ```
 
-The first run builds annotation caches for the GTF and REVEL files and takes longer than later runs. The gnomAD lookups need network access on a cold cache. They are stored in `~/.vartriage/remote_cache.db`, so a repeat run on the same machine works offline.
+The first run builds annotation caches for the GTF and REVEL files and takes longer than later runs. The gnomAD lookups go over the network and are stored in `remote_cache.db` inside the output directory. A new output directory therefore starts with an empty cache, so the counts cannot depend on what earlier runs left in `~/.vartriage/remote_cache.db`. Pass `--remote-cache <path>` to reuse a cache from an earlier run of this benchmark, which makes a repeat run work offline.
 
 The script exits with one of these codes:
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The run finished and every count matches `validation/expected_stage3.json` |
-| 1 | Bad arguments, a missing file or a pipeline error |
+| 1 | Bad or missing arguments, a missing expected-counts file or a pipeline error |
 | 2 | An input is missing or its SHA-256 differs from the lock |
 | 3 | The run finished but the counts differ from the expected values |
 
@@ -50,7 +50,7 @@ The script exits with one of these codes:
 
 `metrics.json` holds the PPV, sensitivity, specificity and NPV with Wilson intervals, the confusion matrix and the raw counts. `manifest.json` sits next to it and records the vartriage version from the installed package and from `pyproject.toml`, the git commit and whether the tree had uncommitted changes, the Python and package versions, the SHA-256 of each input, the lock file hash, the command line and the run time.
 
-Counts are compared exactly. The pipeline is deterministic for fixed inputs, so a difference of one variant is a change in behaviour. The expected figures for v1.4.4 are TP 6,482, FP 6, TN 1,381 and FN 6,063.
+Counts are compared exactly. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs, so a difference of one variant is a change in behaviour. The expected figures for v1.4.4 are TP 6,482, FP 6, TN 1,381 and FN 6,063.
 
 ## When the counts change on purpose
 
@@ -58,17 +58,17 @@ A code change that alters classifications moves these counts. The v1.4.1 release
 
 ## Rebuilding the truth set
 
-The committed truth set can be rebuilt byte for byte from the pinned ClinVar archive:
+The committed truth set can be rebuilt byte for byte from the pinned ClinVar archive. The command downloads the archive, checks its size and SHA-256 against the lock, runs `scripts/build_truth_set.py` and compares both generated files with the committed ones:
 
 ```bash
-curl -fLO https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260928.vcf.gz
-uv run python scripts/build_truth_set.py --clinvar clinvar_20260928.vcf.gz --out-dir /tmp/truth_rebuild
-shasum -a 256 /tmp/truth_rebuild/truth_set.vcf validation/truth_set/truth_set.vcf
+uv run python scripts/reproduce_benchmark.py rebuild-truth --work-dir /tmp/truth_work
 ```
+
+Each file is reported as `identical` or `DIFFERS`, and the exit code is 2 when the archive or either file does not match.
 
 ## Limits
 
 - The 127 chrM truth variants have no population frequency because the gnomAD v4.1.1 exomes release has no chrM file.
-- The gnomAD frequencies come from a remote service. The release is fixed, but a cold-cache run depends on the service being reachable.
+- The gnomAD frequencies come from a remote service. The release is fixed, but a run with an empty cache depends on the service being reachable and is slow on a slow link.
 - The `knowledge` files are a seed set of 22 genes for ClinGen validity, HPO and OMIM (15 for actionability), plus the gnomAD v4.0 constraint table for all genes. They are not the full resources.
 - The ClinGen eRepo benchmark in [Validation](validation.md) is not covered by this harness. Its recorded figures come from earlier one-off scripts.

@@ -11,7 +11,9 @@ Usage:
     python scripts/reproduce_benchmark.py run --references-dir data/references \
         --out-dir validation_results/reproduce
 
-Exit codes: 0 on success, 1 on a usage or input problem, 2 when an input hash
+    python scripts/reproduce_benchmark.py rebuild-truth --work-dir /tmp/truth_work
+
+Exit codes: 0 on success, 1 on a usage or pipeline problem, 2 when an input hash
 does not match the lock, 3 when the metrics differ from the expected values.
 """
 
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import platform
 import re
@@ -29,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK = PROJECT_ROOT / "validation" / "benchmark_lock.json"
@@ -43,6 +46,7 @@ EXIT_HASH_MISMATCH = 2
 EXIT_METRIC_MISMATCH = 3
 
 HASH_CHUNK_BYTES = 8 * 1024 * 1024
+TRUTH_BUILD_TIMEOUT_SECONDS = 3600
 
 # Counts must match exactly. The pipeline is deterministic for fixed inputs,
 # so a one-variant difference is a real change in behaviour.
@@ -194,7 +198,7 @@ def git_state() -> dict[str, Any]:
         return {
             "commit": run_git("rev-parse", "HEAD"),
             "describe": run_git("describe", "--tags", "--always"),
-            "is_dirty": bool(run_git("status", "--porcelain", "--untracked-files=no")),
+            "is_dirty": bool(run_git("status", "--porcelain")),
         }
     except (OSError, subprocess.SubprocessError):
         return {"commit": None, "describe": None, "is_dirty": None}
@@ -211,6 +215,19 @@ def package_versions() -> dict[str, str]:
     return versions
 
 
+def load_sibling_script(name: str) -> Any:
+    """Load ``scripts/<name>.py`` by path, so a stale module cache cannot be reused."""
+    module_path = Path(__file__).resolve().parent / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(
+        f"vartriage_script_{name}", module_path
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def run_benchmark_cli(
     lock: dict[str, Any],
     references_dir: Path,
@@ -218,13 +235,10 @@ def run_benchmark_cli(
     knowledge_dir: Path,
     metrics_path: Path,
     scope: str,
+    remote_cache: Path,
 ) -> int:
     """Run scripts/run_benchmark.py with the locked input layout."""
-    scripts_dir = Path(__file__).resolve().parent
-    if str(scripts_dir) not in sys.path:
-        sys.path.insert(0, str(scripts_dir))
-    import run_benchmark
-
+    run_benchmark = load_sibling_script("run_benchmark")
     remote = lock["remote"]
     argv = [
         "--truth-vcf", str(truth_dir / lock["truth_set"]["truth_vcf"]["file"]),
@@ -234,6 +248,7 @@ def run_benchmark_cli(
         "--fasta", str(references_dir / lock["references"]["genome_fasta"]["file"]),
         "--knowledge-dir", str(knowledge_dir),
         "--gnomad-remote", remote["gnomad_preset"],
+        "--remote-cache", str(remote_cache),
         "--out", str(metrics_path),
         "--scope", scope,
     ]  # fmt: skip
@@ -261,6 +276,8 @@ def write_manifest(
     seconds: float,
     differences: list[str] | None,
     expected_path: Path | None,
+    remote_cache: Path,
+    cache_started_empty: bool,
 ) -> None:
     """Write the reproducibility manifest next to the metrics file."""
     manifest = {
@@ -282,6 +299,8 @@ def write_manifest(
         "expected_file": str(expected_path) if expected_path else None,
         "differs_from_expected": differences,
         "run_seconds": round(seconds, 1),
+        "remote_cache": str(remote_cache),
+        "remote_cache_started_empty": cache_started_empty,
     }
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
@@ -296,6 +315,13 @@ def command_verify(args: argparse.Namespace) -> int:
 
 def command_run(args: argparse.Namespace) -> int:
     """Verify inputs, run the benchmark, write the manifest, compare."""
+    if not args.no_compare and not args.expected.is_file():
+        print(
+            f"error: expected-counts file not found: {args.expected}. "
+            "Pass --no-compare to run without a comparison.",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
     lock = load_json(args.lock)
     checks = check_inputs(lock, args.references_dir, args.truth_dir, args.knowledge_dir)
     print(f"Checking {len(checks)} inputs against {args.lock.name}")
@@ -315,6 +341,15 @@ def command_run(args: argparse.Namespace) -> int:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     metrics_path = args.out_dir / "metrics.json"
+    manifest_path = args.out_dir / "manifest.json"
+    # Remove results from an earlier run so a failed attempt cannot leave files
+    # that look like its own output.
+    metrics_path.unlink(missing_ok=True)
+    manifest_path.unlink(missing_ok=True)
+    # A cache shared with other runs can hold entries written under a different
+    # preset, so the default is a cache that starts empty with the output.
+    remote_cache = args.remote_cache or (args.out_dir / "remote_cache.db")
+    cache_started_empty = not remote_cache.exists()
     started = time.monotonic()
     status = run_benchmark_cli(
         lock,
@@ -323,6 +358,7 @@ def command_run(args: argparse.Namespace) -> int:
         args.knowledge_dir,
         metrics_path,
         args.scope,
+        remote_cache,
     )
     seconds = time.monotonic() - started
     if status != 0:
@@ -331,20 +367,22 @@ def command_run(args: argparse.Namespace) -> int:
     observed = load_json(metrics_path)
     differences: list[str] | None = None
     expected_path: Path | None = None
-    if args.expected is not None and args.expected.is_file():
+    if not args.no_compare:
         expected_path = args.expected
         differences = compare_with_expected(observed, load_json(args.expected))
 
     write_manifest(
-        args.out_dir / "manifest.json",
+        manifest_path,
         lock_path=args.lock,
         checks=checks,
         metrics_path=metrics_path,
         seconds=seconds,
         differences=differences,
         expected_path=expected_path,
+        remote_cache=remote_cache,
+        cache_started_empty=cache_started_empty,
     )
-    print(f"Wrote {metrics_path} and {args.out_dir / 'manifest.json'}")
+    print(f"Wrote {metrics_path} and {manifest_path}")
 
     if differences:
         print("Metrics differ from the expected values:")
@@ -356,9 +394,66 @@ def command_run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def command_rebuild_truth(args: argparse.Namespace) -> int:
+    """Rebuild the truth set from the pinned ClinVar archive and compare hashes."""
+    lock = load_json(args.lock)
+    source = lock["truth_set_source"]
+    fetcher = load_sibling_script("fetch_benchmark_references")
+    args.work_dir.mkdir(parents=True, exist_ok=True)
+    archive = fetcher.safe_child(args.work_dir, Path(source["url"]).name)
+
+    print(f"Fetching {source['url']}")
+    fetcher.download_with_resume(source["url"], archive, source["size_bytes"])
+    actual = sha256_file(archive)
+    if actual != source["sha256"]:
+        archive.unlink(missing_ok=True)
+        print(f"ClinVar archive sha256 {actual} does not match the lock.")
+        return EXIT_HASH_MISMATCH
+
+    rebuild_dir = args.work_dir / "truth_rebuild"
+    builder = Path(__file__).resolve().parent / "build_truth_set.py"
+    completed = subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            str(builder),
+            "--clinvar",
+            str(archive),
+            "--out-dir",
+            str(rebuild_dir),
+        ],
+        check=False,
+        timeout=TRUTH_BUILD_TIMEOUT_SECONDS,
+    )
+    if completed.returncode != 0:
+        print("build_truth_set.py failed.", file=sys.stderr)
+        return EXIT_USAGE
+
+    mismatched = [
+        name
+        for name, entry in lock["truth_set"].items()
+        if not (rebuild_dir / entry["file"]).is_file()
+        or sha256_file(rebuild_dir / entry["file"]) != entry["sha256"]
+    ]
+    for name in lock["truth_set"]:
+        print(f"  {'DIFFERS' if name in mismatched else 'identical':<9} {name}")
+    return EXIT_HASH_MISMATCH if mismatched else EXIT_OK
+
+
+class _UsageParser(argparse.ArgumentParser):
+    """Argument parser that exits with EXIT_USAGE instead of argparse's status 2.
+
+    Status 2 is reserved for an input hash mismatch in this script.
+    """
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        print(f"error: {message}", file=sys.stderr)
+        raise SystemExit(EXIT_USAGE)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the command-line parser."""
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = _UsageParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_common(target: argparse.ArgumentParser) -> None:
@@ -379,11 +474,30 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--expected", type=Path, default=DEFAULT_EXPECTED)
     run.add_argument("--scope", default="full-genome-reproduction")
     run.add_argument(
+        "--remote-cache",
+        type=Path,
+        default=None,
+        help="Reuse this remote-lookup cache. Default: a new cache inside --out-dir.",
+    )
+    run.add_argument(
+        "--no-compare",
+        action="store_true",
+        help="Run without comparing the counts to the expected file.",
+    )
+    run.add_argument(
         "--skip-verify",
         action="store_true",
         help="Continue after an input mismatch. The manifest records the mismatch.",
     )
     run.set_defaults(handler=command_run)
+
+    rebuild = sub.add_parser(
+        "rebuild-truth",
+        help="Rebuild the truth set from the pinned ClinVar archive and compare hashes.",
+    )
+    rebuild.add_argument("--work-dir", type=Path, required=True)
+    rebuild.add_argument("--lock", type=Path, default=DEFAULT_LOCK)
+    rebuild.set_defaults(handler=command_rebuild_truth)
     return parser
 
 

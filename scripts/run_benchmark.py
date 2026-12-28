@@ -69,6 +69,14 @@ def main(argv: list[str] | None = None) -> int:
         "--gnomad is given, so BA1/BS1/BS2/PM2 fire genome-wide.",
     )
     parser.add_argument(
+        "--remote-cache",
+        type=Path,
+        default=None,
+        help="SQLite file for cached remote lookups. Defaults to ~/.vartriage/"
+        "remote_cache.db. Give a fresh path for a run that must not depend on "
+        "earlier cache contents.",
+    )
+    parser.add_argument(
         "--cadd-remote",
         default=None,
         help="Remote CADD preset name or URL (e.g. cadd-v1.7-grch38).",
@@ -96,10 +104,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.gnomad_remote is not None or args.cadd_remote is not None:
         from vartriage.remote.config import RemoteTabixConfig
 
+        cache_options = (
+            {"cache_path": args.remote_cache} if args.remote_cache is not None else {}
+        )
         remote = RemoteTabixConfig(
             gnomad_remote_url=args.gnomad_remote,
             cadd_remote_url=args.cadd_remote,
             cache_ttl_days=-1,
+            **cache_options,
         )
 
     knowledge = None

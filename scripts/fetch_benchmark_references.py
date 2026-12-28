@@ -24,6 +24,7 @@ import shutil
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -35,6 +36,7 @@ DEFAULT_LOCK = PROJECT_ROOT / "validation" / "benchmark_lock.json"
 CHUNK_BYTES = 8 * 1024 * 1024
 CONNECT_TIMEOUT_SECONDS = 30
 FASTA_SUFFIXES = {".fa", ".fasta"}
+DEFAULT_URL_SCHEMES = ("https",)
 MAX_ATTEMPTS = 40
 RETRY_PAUSE_SECONDS = 5
 
@@ -48,40 +50,70 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_with_resume(url: str, destination: Path, expected_size: int) -> None:
+def safe_child(base: Path, name: str) -> Path:
+    """Return ``base / name`` after checking it stays inside ``base``.
+
+    Lock files are plain JSON, so a custom lock could carry an absolute path or
+    a ``..`` segment. Anything that resolves outside ``base`` is rejected.
+    """
+    resolved_base = base.resolve()
+    candidate = (resolved_base / name).resolve()
+    if not candidate.is_relative_to(resolved_base):
+        raise ValueError(f"{name!r} resolves outside {base}")
+    return candidate
+
+
+def _current_size(path: Path) -> int:
+    return path.stat().st_size if path.exists() else 0
+
+
+def _fetch_chunk(url: str, destination: Path, have: int) -> None:
+    request = urllib.request.Request(url)  # noqa: S310
+    if have:
+        request.add_header("Range", f"bytes={have}-")
+    try:
+        with urllib.request.urlopen(
+            request, timeout=CONNECT_TIMEOUT_SECONDS
+        ) as response:  # noqa: S310
+            mode = "ab" if response.status == 206 else "wb"
+            with destination.open(mode) as out:
+                while chunk := response.read(CHUNK_BYTES):
+                    out.write(chunk)
+    except (
+        urllib.error.URLError,
+        http.client.HTTPException,
+        TimeoutError,
+        ConnectionError,
+    ) as error:
+        print(f"  {error}; retrying", file=sys.stderr)
+
+
+def download_with_resume(
+    url: str,
+    destination: Path,
+    expected_size: int,
+    allowed_schemes: tuple[str, ...] = DEFAULT_URL_SCHEMES,
+) -> None:
     """Fetch ``url`` into ``destination`` until it has exactly ``expected_size`` bytes.
 
     The server can close the connection early without an error, so the size on
-    disk is the only reliable sign that the transfer finished.
+    disk is the only reliable sign that the transfer finished. Only the schemes
+    in ``allowed_schemes`` are accepted, so a custom lock cannot point the
+    downloader at a ``file:`` path.
     """
+    scheme = urllib.parse.urlparse(url).scheme
+    if scheme not in allowed_schemes:
+        raise ValueError(f"url scheme {scheme!r} is not allowed: {url}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        have = destination.stat().st_size if destination.exists() else 0
+        have = _current_size(destination)
         if have == expected_size:
             return
         if have > expected_size:
             destination.unlink()
             have = 0
-        request = urllib.request.Request(url)  # noqa: S310
-        if have:
-            request.add_header("Range", f"bytes={have}-")
-        try:
-            with urllib.request.urlopen(
-                request, timeout=CONNECT_TIMEOUT_SECONDS
-            ) as response:  # noqa: S310
-                resumed = response.status == 206
-                mode = "ab" if resumed else "wb"
-                with destination.open(mode) as out:
-                    while chunk := response.read(CHUNK_BYTES):
-                        out.write(chunk)
-        except (
-            urllib.error.URLError,
-            http.client.HTTPException,
-            TimeoutError,
-            ConnectionError,
-        ) as error:
-            print(f"  attempt {attempt}: {error}; retrying", file=sys.stderr)
-        current = destination.stat().st_size if destination.exists() else 0
+        _fetch_chunk(url, destination, have)
+        current = _current_size(destination)
         print(f"  attempt {attempt}: {current}/{expected_size} bytes")
         if current == expected_size:
             return
@@ -122,13 +154,14 @@ def derive_revel(archive: Path, member: str, destination: Path) -> None:
 
 
 def ensure_fasta_index(path: Path) -> None:
-    """Create the .fai index next to a FASTA file when it is missing.
+    """Create the .fai index next to a FASTA file when it is missing or stale.
 
     The pipeline opens the FASTA through pysam, which needs the index.
     """
     if path.suffix not in FASTA_SUFFIXES:
         return
-    if path.with_name(path.name + ".fai").exists():
+    index = path.with_name(path.name + ".fai")
+    if index.exists() and index.stat().st_mtime >= path.stat().st_mtime:
         return
     import pysam
 
@@ -139,17 +172,23 @@ def prepare_reference(
     name: str, entry: dict[str, Any], references_dir: Path, keep: bool
 ) -> None:
     """Download, verify and derive one locked reference file."""
-    target = references_dir / entry["file"]
+    target = safe_child(references_dir, entry["file"])
     if target.is_file() and sha256_file(target) == entry["sha256"]:
         ensure_fasta_index(target)
         print(f"{name}: already present and verified")
         return
 
     source = entry["source"]
-    download_path = references_dir / source["download_name"]
+    download_path = safe_child(references_dir, source["download_name"])
     print(f"{name}: downloading {source['url']}")
     download_with_resume(source["url"], download_path, source["size_bytes"])
-    verify_hash(download_path, source["sha256"], f"{name} download")
+    try:
+        verify_hash(download_path, source["sha256"], f"{name} download")
+    except RuntimeError:
+        # A full-size file with the wrong hash would otherwise count as complete
+        # on the next attempt and never be replaced.
+        download_path.unlink(missing_ok=True)
+        raise
 
     print(f"{name}: preparing {target.name} ({source['derive']})")
     if source["derive"] == "gunzip":

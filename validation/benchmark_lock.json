@@ -79,6 +79,6 @@
   },
   "remote": {
     "gnomad_preset": "gnomad-v4-grch38",
-    "note": "Allele frequencies are read by HTTP range query from the public gnomAD v4.1.1 release and cached in ~/.vartriage/remote_cache.db. The release is immutable, but a run needs the network unless the cache is warm. gnomAD v4.1.1 exomes has no chrM file, so mitochondrial variants have no frequency."
+    "note": "Allele frequencies are read by HTTP range query from the public gnomAD v4.1.1 release and cached in a SQLite file that reproduce_benchmark.py creates inside the output directory. The release is immutable, but a run with an empty cache needs the network. gnomAD v4.1.1 exomes has no chrM file, so mitochondrial variants have no frequency."
   }
 }
