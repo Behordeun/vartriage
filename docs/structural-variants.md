@@ -195,7 +195,7 @@ with SVParser(Path("sv_calls.vcf.gz"), min_size=50) as parser:
 ```json
 {
   "pipeline": "structural_variant_triage",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "total_variants": 3,
   "variants": [
     {
