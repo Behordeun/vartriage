@@ -424,6 +424,6 @@ A `.audit.json` sidecar is written alongside the report. Contains:
 
 **Empty variant handling:**
 
-When zero variants pass triage, the report includes all sections with zero counts and a statement: "No clinically significant variants meeting triage criteria were identified within the requested panel target areas."
+When zero variants pass triage, the report includes all sections with zero counts and a statement: "No variants meeting triage criteria were identified within the requested panel target areas."
 
 **Configuration:** `ClinicalReportConfig(patient_id="...", panel_name="...", output_format="clinical-html")`

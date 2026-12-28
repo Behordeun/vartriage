@@ -851,7 +851,7 @@ class TestRenderFindingsTable:
         )
         engine = ReportTemplateEngine()
         result = engine._render_findings_table(sections)
-        assert "No clinically significant variants" in result
+        assert "No variants meeting triage criteria" in result
         assert 'colspan="5"' in result
 
 
