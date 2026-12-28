@@ -133,3 +133,33 @@ def test_absence_in_both_exomes_and_genomes_is_cached(tmp_path: Path) -> None:
         again = backend.lookup_batch_populations([VARIANT])
 
     assert again == [None]
+
+
+def test_preset_name_and_its_url_share_one_cache_id(tmp_path: Path) -> None:
+    by_name = _backend(tmp_path, "gnomad-exomes-v4-grch38")
+    by_url = _backend(tmp_path, resolve_preset("gnomad-exomes-v4-grch38"))
+
+    assert by_name._source_id == by_url._source_id
+
+
+def test_failed_fallback_uses_a_frequency_another_caller_cached(
+    tmp_path: Path,
+) -> None:
+    backend = _backend(tmp_path)
+    other = _backend(tmp_path)
+
+    def query_and_let_other_caller_finish(self, chrom, group, is_genomes=False):
+        if not is_genomes:
+            return True, {}
+        # Another process finishes first and stores the genomes frequency.
+        other._cache.put_population_batch(other._source_id, [(*VARIANT, GENOMES_MAP)])
+        return False, {}
+
+    with patch.object(
+        RemoteTabixGnomAD,
+        "_query_range_populations",
+        query_and_let_other_caller_finish,
+    ):
+        result = backend.lookup_batch_populations([VARIANT])
+
+    assert result == [GENOMES_MAP], "the stored frequency must not be dropped"

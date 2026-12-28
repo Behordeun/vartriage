@@ -86,8 +86,9 @@ class RemoteTabixGnomAD:
 
         self._config = config
         self._url_template = resolve_preset(config.gnomad_remote_url)
+        # A preset name and its URL name the same file, so they share an id.
         primary_source_id = resolve_cache_source_id(
-            _SOURCE_ID, config.gnomad_remote_url
+            _SOURCE_ID, preset_name_for_url(self._url_template)
         )
 
         # Genomes fallback support
@@ -314,8 +315,18 @@ class RemoteTabixGnomAD:
                     else:
                         # The genomes query failed, so these variants are not
                         # confirmed absent. Leave them out of the cache so the
-                        # next run queries them again.
+                        # next run queries them again, but use any result
+                        # another caller stored in the meantime.
                         unresolved = set(missing_variants)
+                        stored = self._cache.get_population_batch(
+                            self._source_id, missing_variants
+                        )
+                        for variant, af_map in zip(
+                            missing_variants, stored, strict=True
+                        ):
+                            if af_map:
+                                group_maps[variant] = af_map
+                                unresolved.discard(variant)
 
             for variant, af_map in group_maps.items():
                 for idx in indices_by_variant.get(variant, ()):
