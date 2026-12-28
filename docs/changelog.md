@@ -6,9 +6,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-28
+
 ### Fixed
 
-- **ACMG SF v3.2 gene list**: the bundled list had 71 genes although v3.2 has 81. It was missing ACVRL1, BAG3, CALM1, CALM2, CALM3, DES, ENG, GAA, HNF1A, RBM20, TMEM127 and TNNC1, and it included POLD1 and POLE, which are not on the v3.2 list. The list now matches Table 1 of Miller et al., Genet Med 2023. Variants in the 12 added genes are now flagged as secondary findings (`--secondary-findings`) and variants in POLD1 and POLE no longer are.
+- **ACMG SF v3.2 gene list**: the bundled list had 71 genes although v3.2 has 81. It was missing ACVRL1, BAG3, CALM1, CALM2, CALM3, DES, ENG, GAA, HNF1A, RBM20, TMEM127 and TNNC1, and it included POLD1 and POLE, which are not on the v3.2 list. The list now matches Table 1 of Miller et al., Genet Med 2023. Variants in the 12 added genes are now flagged as secondary findings (`--secondary-findings`) and variants in POLD1 and POLE no longer are. The list was checked against Table 1 of the paper and against NCBI ClinVar's ACMG page, which agree gene for gene.
+
+### Changed
+
+- **Empty clinical report text**: when no variants pass triage, the clinical report's findings table now reads "No variants meeting triage criteria were identified within the requested panel target areas." It no longer says "clinically significant". Output text only; no classification changes.
+
+### Documentation
+
+- **Claims corrected to match the evidence**: the README and docs no longer call vartriage "audited" or describe it as a tool for "clinical and research" pipelines; it is described as a research-use computational triage pre-filter. `docs/validation.md` no longer calls the 91.6% PPV "diagnostic certainty" (it is agreement with ClinGen eRepo expert-panel assertions), no longer calls GIAB "the gold standard" for this benchmark, and drops "safe", "hazardous" and "mathematically and clinically sound" for VUS holding. The Stage 3 figure of 8 false calls in 6,175 P/LP calls is now labelled a false discovery rate (0.13%), with the false-positive rate among resolved benign calls (8 / 1,364 = 0.59%) stated beside it. The MkDocs site description now says research-use.
+- **Benchmark figures are unchanged** and were not re-run for this release.
 
 ## [1.4.3] - 2026-12-25
 
