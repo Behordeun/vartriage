@@ -136,6 +136,7 @@ class Pipeline:
 
         # Inject remote gnomAD backend when no local gnomAD and remote is configured
         self._inject_remote_gnomad(annotation_engine)
+        self._warn_if_gnomad_spliceai_unavailable(annotation_engine)
 
         prioritization_engine = PrioritizationEngine(
             self._config.prioritization, remote_config=self._config.remote
@@ -639,6 +640,29 @@ class Pipeline:
                 "Remote gnomAD tabix backend active: %s",
                 self._config.remote.gnomad_remote_url,
             )
+
+    def _warn_if_gnomad_spliceai_unavailable(
+        self, annotation_engine: AnnotationEngine | None
+    ) -> None:
+        """Warn when spliceai_from_gnomad is set but nothing can supply it.
+
+        The score comes only from a frequency backend that returns
+        per-population gnomAD maps. In API mode, or with a backend that
+        returns global AF only, every variant would get no score, which
+        is indistinguishable from the option being off.
+        """
+        pri = self._config.prioritization
+        if not pri.spliceai_from_gnomad:
+            return
+        if pri.spliceai_db_path is not None or pri.spliceai_scores_path is not None:
+            return
+        if annotation_engine is not None and annotation_engine.has_population_lookup:
+            return
+        logger.warning(
+            "spliceai_from_gnomad is set but the annotation stage has no "
+            "per-population gnomAD backend, so no variant will get a SpliceAI "
+            "score. Configure remote gnomAD (--gnomad-remote) in local mode."
+        )
 
     def run_with_sv(self) -> None:
         """Execute the main pipeline and SV triage when sv_vcf_path is set.

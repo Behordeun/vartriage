@@ -577,6 +577,7 @@ def _run_pipeline(
 
     # Build remote tabix config if any remote flags are set
     remote_config = _build_remote_config(args)
+    _require_remote_gnomad_for_spliceai(args, api_config, remote_config)
 
     prioritization_config = PrioritizationConfig(
         cadd_scores_path=paths["cadd_scores"],
@@ -638,6 +639,35 @@ def _run_pipeline(
         pipeline.run_with_sv()
         return pipeline_config.output_path
     return pipeline.run()
+
+
+def _require_remote_gnomad_for_spliceai(
+    args: argparse.Namespace,
+    api_config: object | None,
+    remote_config: RemoteTabixConfig | None,
+) -> None:
+    """Exit with status 2 when --spliceai-from-gnomad cannot get any score.
+
+    The score comes only from remote gnomAD records read by the local
+    annotation engine. API and hybrid modes annotate through the API
+    engine, and a local --gnomad file disables the remote backend, so in
+    those cases every variant would silently get no score.
+    """
+    if not getattr(args, "spliceai_from_gnomad", False):
+        return
+    if api_config is not None:
+        print(
+            "Error: --spliceai-from-gnomad works only with --mode local",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    if remote_config is None or not remote_config.is_gnomad_active:
+        print(
+            "Error: --spliceai-from-gnomad requires --gnomad-remote "
+            "(a local --gnomad file disables the remote backend)",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
 
 def _build_api_config(
@@ -968,6 +998,15 @@ def _run_cohort_cli(argv: list[str]) -> None:
     _add_reference_arguments(parser)
 
     args = parser.parse_args(argv)
+
+    # Cohort runs have no remote gnomAD backend, so the flag could only
+    # produce results that silently lack the requested scores.
+    if getattr(args, "spliceai_from_gnomad", False):
+        print(
+            "Error: --spliceai-from-gnomad is not supported for cohort runs",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
     # Resolve sample VCF list
     from vartriage.cohort.runner import (

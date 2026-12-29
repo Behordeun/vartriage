@@ -97,7 +97,8 @@ Limits:
 
 - Only variants present in gnomAD get a score. Many rare pathogenic splice variants are absent from gnomAD, so they still get none.
 - The field is per site (`Number=1`), so a multi-allelic record's value is not assigned to any of its alleles.
-- It needs remote gnomAD frequencies (`--gnomad-remote`). A local gnomAD TSV does not carry the score.
+- It needs remote gnomAD frequencies (`--gnomad-remote`) in `--mode local`. A local gnomAD file does not carry the score and disables the remote backend, so the CLI exits with an error in that case, in API or hybrid mode, and for cohort runs. A library run that sets the option without a per-population gnomAD backend logs a warning.
+- Non-finite values (`nan`, `inf`) are treated as missing.
 - The scores come from Illumina's SpliceAI. Illumina makes its precomputed annotations free for academic and not-for-profit use and asks for a commercial licence otherwise, so check those terms before using the option in other settings.
 
 ## Caching

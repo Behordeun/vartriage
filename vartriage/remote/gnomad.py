@@ -13,6 +13,7 @@ import concurrent.futures
 import contextlib
 import functools
 import logging
+import math
 import time
 from collections import defaultdict
 from collections.abc import Iterator
@@ -909,13 +910,19 @@ def _close_late_tabix_handle(
 
 
 def _parse_float(raw: str | None) -> float | None:
-    """Parse one INFO value as a float, or return None for missing or malformed."""
+    """Parse one INFO value as a finite float, or return None.
+
+    Missing, malformed and non-finite values (``nan``, ``inf``) all return
+    None, because float() accepts those spellings and a NaN would pass any
+    later range check.
+    """
     if raw is None or raw in (".", ""):
         return None
     try:
-        return float(raw)
+        value = float(raw)
     except ValueError:
         return None
+    return value if math.isfinite(value) else None
 
 
 def _extract_info_field(info: str, key: str) -> str | None:

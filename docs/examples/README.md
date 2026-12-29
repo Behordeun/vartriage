@@ -432,10 +432,9 @@ vartriage \
   --spliceai-db spliceai_scores.db
 ```
 
-`--spliceai-from-gnomad` reads the SpliceAI maximum delta score that gnomAD v4 carries on each site record, using the same remote queries as `--gnomad-remote`. It needs no download, but variants absent from gnomAD get no score.
+`--spliceai-from-gnomad` reads the SpliceAI maximum delta score that gnomAD v4 carries on each site record, using the same remote queries as `--gnomad-remote`. It needs no download, but variants absent from gnomAD get no score. It requires `--gnomad-remote` in `--mode local` and exits with an error otherwise, including when a local `--gnomad` file is given, because that file disables the remote backend. Cohort runs do not support it.
 
-`--spliceai-db` (SQLite), `--spliceai-scores` (TSV) and `--spliceai-from-gnomad` are mutually
-exclusive. The database backend returns the max of the four delta scores
+On the command line `--spliceai-db` (SQLite), `--spliceai-scores` (TSV) and `--spliceai-from-gnomad` are mutually exclusive. In the Python API, a configured SpliceAI file or database replaces the gnomAD score for every variant. The gnomAD score does not fill gaps in a configured source. The database backend returns the max of the four delta scores
 (ds_ag, ds_al, ds_dg, ds_dl) per variant and covers all chromosomes without
 a pre-filtering step.
 

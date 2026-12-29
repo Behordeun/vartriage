@@ -200,6 +200,16 @@ class AnnotationEngine:
         """Whether a frequency database is available."""
         return self._frequency_db is not None
 
+    @property
+    def has_population_lookup(self) -> bool:
+        """Whether the frequency database returns per-population gnomAD maps.
+
+        Only such a backend can supply ``gnomad_spliceai_ds_max``.
+        """
+        return self._frequency_db is not None and hasattr(
+            self._frequency_db, "lookup_batch_populations"
+        )
+
     def annotate(self, variants: Iterator[Variant]) -> Iterator[AnnotatedVariant]:
         """Annotate variants with consequence, frequency, and ClinVar data.
 
