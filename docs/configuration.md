@@ -56,6 +56,7 @@ Controls pathogenicity scoring. `max_allele_frequency` is deprecated: it is vali
 | `revel_scores_path` | `Optional[Path]` | `None` | REVEL scores TSV |
 | `spliceai_scores_path` | `Optional[Path]` | `None` | SpliceAI scores TSV; mutually exclusive with `spliceai_db_path` |
 | `spliceai_db_path` | `Optional[Path]` | `None` | SpliceAI SQLite database (OpenCRAVAT format); mutually exclusive with `spliceai_scores_path` |
+| `spliceai_from_gnomad` | `bool` | `False` | Use the SpliceAI maximum delta score carried on gnomAD v4 records when no SpliceAI file or database is set. Needs remote gnomAD (`--gnomad-remote`); variants absent from gnomAD get no score. CLI: `--spliceai-from-gnomad` |
 | `batch_size` | `int` | `10_000` | 1,000 to 100,000 |
 
 ```python

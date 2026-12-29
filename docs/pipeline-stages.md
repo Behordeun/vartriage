@@ -298,7 +298,7 @@ The score is the maximum of whichever of these are available (the variant's cons
 
 This is the recommended ranking method. `composite_rank` (legacy weighted average) is kept for backward compatibility but deprecated. Both are present in output; no removal version is set for `composite_rank`.
 
-**Configuration:** `PrioritizationConfig(max_allele_frequency=0.01, cadd_scores_path=None, revel_scores_path=None, spliceai_scores_path=None, spliceai_db_path=None, batch_size=10_000)`. `spliceai_scores_path` and `spliceai_db_path` are mutually exclusive, and `max_allele_frequency` has no effect
+**Configuration:** `PrioritizationConfig(max_allele_frequency=0.01, cadd_scores_path=None, revel_scores_path=None, spliceai_scores_path=None, spliceai_db_path=None, batch_size=10_000, spliceai_from_gnomad=False)`. `spliceai_scores_path` and `spliceai_db_path` are mutually exclusive, a configured SpliceAI file or database takes precedence over `spliceai_from_gnomad`, and `max_allele_frequency` has no effect
 
 ## ACMG Classification
 

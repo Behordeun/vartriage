@@ -83,3 +83,32 @@ class TestPerPopulationWiring:
         pf = annotated.population_frequencies
         assert pf is not None
         assert pf.max_population_af == 0.08
+
+
+class _PerPopulationWithSpliceAIDB(_GlobalOnlyDB):
+    def lookup_batch_populations(self, variants):
+        return [{"AF": 0.001, "spliceai_ds_max": 0.86} for _ in variants]
+
+
+class TestGnomadSpliceAIWiring:
+    def test_spliceai_from_the_gnomad_record_reaches_the_variant(
+        self, gene_annotation
+    ) -> None:
+        engine = _engine_with_db(_PerPopulationWithSpliceAIDB(), gene_annotation)
+        annotated = next(iter(engine.annotate(iter([_variant()]))))
+
+        assert annotated.gnomad_spliceai_ds_max == 0.86
+
+    def test_record_without_spliceai_leaves_the_field_none(
+        self, gene_annotation
+    ) -> None:
+        engine = _engine_with_db(_PerPopulationDB(), gene_annotation)
+        annotated = next(iter(engine.annotate(iter([_variant()]))))
+
+        assert annotated.gnomad_spliceai_ds_max is None
+
+    def test_global_only_backend_leaves_the_field_none(self, gene_annotation) -> None:
+        engine = _engine_with_db(_GlobalOnlyDB(), gene_annotation)
+        annotated = next(iter(engine.annotate(iter([_variant()]))))
+
+        assert annotated.gnomad_spliceai_ds_max is None

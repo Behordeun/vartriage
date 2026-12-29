@@ -98,6 +98,15 @@ def _add_reference_arguments(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="Path to SpliceAI SQLite database (OpenCRAVAT format)",
     )
+    spliceai_group.add_argument(
+        "--spliceai-from-gnomad",
+        action="store_true",
+        help=(
+            "Use the SpliceAI max delta score carried on gnomAD v4 records. "
+            "Needs --gnomad-remote; variants absent from gnomAD get no score. "
+            "Illumina's terms for SpliceAI scores apply."
+        ),
+    )
     parser.add_argument(
         "--gene-list",
         type=Path,
@@ -574,6 +583,7 @@ def _run_pipeline(
         revel_scores_path=paths["revel_scores"],
         spliceai_scores_path=paths["spliceai_scores"],
         spliceai_db_path=getattr(args, "spliceai_db", None),
+        spliceai_from_gnomad=bool(getattr(args, "spliceai_from_gnomad", False)),
     )
 
     report_config = ReportConfig(

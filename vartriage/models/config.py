@@ -180,6 +180,11 @@ class PrioritizationConfig:
         Number of variants processed per batch during vectorized score
         normalization. Must be in the range [1_000, 100_000]. Default is
         10_000.
+    spliceai_from_gnomad : bool
+        Use the SpliceAI maximum delta score that gnomAD v4 carries on its
+        site records when no SpliceAI file or database is configured. Needs
+        remote gnomAD frequencies; variants absent from gnomAD get no score.
+        Illumina's terms for SpliceAI scores apply. Default is False.
 
     Raises
     ------
@@ -195,6 +200,7 @@ class PrioritizationConfig:
     spliceai_scores_path: Path | None = None
     spliceai_db_path: Path | None = None
     batch_size: int = 10_000
+    spliceai_from_gnomad: bool = False
 
     def __post_init__(self) -> None:
         if not (0.0 <= self.max_allele_frequency <= 1.0):

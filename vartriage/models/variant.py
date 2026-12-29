@@ -419,6 +419,12 @@ class AnnotatedVariant:
     secondary_finding : bool
         True when ``--secondary-findings`` is active and the gene is on the
         ACMG SF list.
+    gnomad_spliceai_ds_max : Optional[float]
+        SpliceAI maximum delta score read from the gnomAD record of this
+        variant, or None when the variant is absent from gnomAD, the record
+        carries no score, or frequencies did not come from remote gnomAD.
+        Used as the SpliceAI score only when
+        ``PrioritizationConfig.spliceai_from_gnomad`` is set.
     """
 
     variant: Variant
@@ -436,6 +442,7 @@ class AnnotatedVariant:
     protein_change: ProteinChange | None = None
     frequency_state: ResolutionState | None = None
     secondary_finding: bool = False
+    gnomad_spliceai_ds_max: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

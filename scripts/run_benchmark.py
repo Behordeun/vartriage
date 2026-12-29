@@ -94,6 +94,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional path to directory containing knowledge base TSVs.",
     )
     parser.add_argument(
+        "--spliceai-from-gnomad",
+        action="store_true",
+        help="Use the SpliceAI score carried on gnomAD records (needs --gnomad-remote).",
+    )
+    parser.add_argument(
         "--stratify",
         action="store_true",
         help="Add per-consequence sensitivity and benign recall to the output.",
@@ -142,6 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         prioritization=PrioritizationConfig(
             revel_scores_path=args.revel,
             cadd_scores_path=args.cadd,
+            spliceai_from_gnomad=args.spliceai_from_gnomad,
         ),
         remote=remote,
         knowledge=knowledge,

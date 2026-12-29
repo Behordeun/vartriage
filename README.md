@@ -178,7 +178,7 @@ vartriage cohort --manifest samples.tsv --output cohort_results/ \
 
 | Flag               | Default | Description                                                |
 | ------------------ | ------- | ---------------------------------------------------------- |
-| `--min-recurrence` | 2       | Exclude variants seen in fewer samples, except singletons, which are kept unless `--no-singletons` is set. A value above 2 requires `--no-singletons` |
+| `--min-recurrence` | 2       | Min samples a variant must appear in; keeps singletons     |
 | `--max-af`         | 0.05    | Exclude variants above this population frequency           |
 | `--no-singletons`  | false   | Drop variants seen in only one sample                      |
 | `--parallel`       | false   | Process samples concurrently                               |
@@ -569,6 +569,7 @@ BS2 (strong benign, observed in healthy controls) fires for a variant observed h
 | -------------------- | ----- | ------- | -------------------------------------------------- |
 | max_allele_frequency | float | 0.01    | Deprecated, no effect (0.0-1.0 accepted)           |
 | spliceai_db_path     | Path  | None    | SpliceAI SQLite; mutually exclusive with scores    |
+| spliceai_from_gnomad | bool  | False   | Use gnomAD SpliceAI score when no SpliceAI file    |
 | cadd_scores_path     | Path  | None    | CADD Phred TSV                                     |
 | revel_scores_path    | Path  | None    | REVEL TSV                                          |
 | spliceai_scores_path | Path  | None    | SpliceAI TSV                                       |
@@ -627,13 +628,13 @@ Constructed automatically when `--output-format` is a `clinical-*` value. Requir
 
 ### KnowledgeBaseConfig
 
-| Field            | Type            | Default  | Notes                                                   |
-| ---------------- | --------------- | -------- | ------------------------------------------------------- |
-| data_dir         | Path \| None    | None     | Custom TSV directory (defaults to bundled package data) |
-| hpo_terms        | frozenset[str]  | empty    | Patient HPO terms (HP:NNNNNNN format)                   |
-| inheritance_mode | str \| None     | None     | Filter: AD, AR, XL, XLD, XLR, MT                        |
-| flag_actionable  | bool            | False    | Add `is_actionable` to output without filtering         |
-| filter_actionable | bool            | False    | Drop variants in non-actionable genes; intergenic pass |
+| Field             | Type            | Default  | Notes                                                   |
+| ----------------- | --------------- | -------- | ------------------------------------------------------- |
+| data_dir          | Path \| None    | None     | Custom TSV directory (defaults to bundled package data) |
+| hpo_terms         | frozenset[str]  | empty    | Patient HPO terms (HP:NNNNNNN format)                   |
+| inheritance_mode  | str \| None     | None     | Filter: AD, AR, XL, XLD, XLR, MT                        |
+| flag_actionable   | bool            | False    | Add `is_actionable` to output without filtering         |
+| filter_actionable | bool            | False    | Drop variants in non-actionable genes; intergenic pass  |
 
 The stage is active whenever `PipelineConfig.knowledge` is set. On the CLI, any of `--hpo-terms`, `--inheritance-mode`, `--flag-actionable`, `--filter-actionable-only` or `--knowledge-dir` sets it.
 

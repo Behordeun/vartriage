@@ -31,6 +31,11 @@ from vartriage.models.variant import (
 from vartriage.models.warnings import MissingDataWarning
 from vartriage.protocols import ClinVarDatabase, FrequencyDatabase, IntervalIndex
 
+# Key of the SpliceAI score in a remote gnomAD population map. Matches
+# vartriage.remote.gnomad.SPLICEAI_KEY; kept local so this module does not
+# import the remote backend.
+SPLICEAI_KEY = "spliceai_ds_max"
+
 logger = logging.getLogger(__name__)
 
 
@@ -270,7 +275,9 @@ class AnnotationEngine:
         # Per-population frequencies, when the backend can provide them. This
         # lets BA1/BS1/PM2 reason about a variant common in one ancestry but
         # globally rare, instead of only the single global number.
-        population_frequencies = self._lookup_population_frequencies(variant_keys)
+        population_frequencies, gnomad_spliceai = self._lookup_population_frequencies(
+            variant_keys
+        )
 
         # Mitochondrial frequency fallback for chrM variants
         from vartriage.mito.genetic_code import is_mitochondrial
@@ -358,6 +365,7 @@ class AnnotationEngine:
                     protein_change=protein_changes[i],
                     population_frequencies=population_frequencies[i],
                     frequency_state=state,
+                    gnomad_spliceai_ds_max=gnomad_spliceai[i],
                 )
             )
 
@@ -365,7 +373,7 @@ class AnnotationEngine:
 
     def _lookup_population_frequencies(
         self, variant_keys: list[tuple[str, int, str, str]]
-    ) -> list[PopulationFrequencies | None]:
+    ) -> tuple[list[PopulationFrequencies | None], list[float | None]]:
         """Fetch per-population frequencies when the backend supports them.
 
         Backends that only expose the global lookup (polars, dict) leave
@@ -373,15 +381,23 @@ class AnnotationEngine:
         before. A backend exposing lookup_batch_populations returns a map
         per variant of the global AF plus each ancestry-group AF, mapped
         here onto PopulationFrequencies.
+
+        Returns the population frequencies and, positionally, the SpliceAI
+        maximum delta score carried on the same gnomAD record (None when
+        absent). The score is not a frequency; it rides along because the
+        same record supplies it.
         """
         empty: list[PopulationFrequencies | None] = [None] * len(variant_keys)
+        no_scores: list[float | None] = [None] * len(variant_keys)
         db = self._frequency_db
         if db is None or not hasattr(db, "lookup_batch_populations"):
-            return empty
+            return empty, no_scores
 
         maps = db.lookup_batch_populations(variant_keys)
         result: list[PopulationFrequencies | None] = []
+        spliceai: list[float | None] = []
         for af_map in maps:
+            spliceai.append(af_map.get(SPLICEAI_KEY) if af_map else None)
             if not af_map:
                 result.append(None)
                 continue
@@ -398,7 +414,7 @@ class AnnotationEngine:
                     hom_count=_coerce_hom_count(af_map.get("nhomalt")),
                 )
             )
-        return result
+        return result, spliceai
 
     def _lookup_review_statuses(
         self, variant_keys: list[tuple[str, int, str, str]]

@@ -432,7 +432,9 @@ vartriage \
   --spliceai-db spliceai_scores.db
 ```
 
-`--spliceai-db` (SQLite) and `--spliceai-scores` (TSV) are mutually
+`--spliceai-from-gnomad` reads the SpliceAI maximum delta score that gnomAD v4 carries on each site record, using the same remote queries as `--gnomad-remote`. It needs no download, but variants absent from gnomAD get no score.
+
+`--spliceai-db` (SQLite), `--spliceai-scores` (TSV) and `--spliceai-from-gnomad` are mutually
 exclusive. The database backend returns the max of the four delta scores
 (ds_ag, ds_al, ds_dg, ds_dl) per variant and covers all chromosomes without
 a pre-filtering step.

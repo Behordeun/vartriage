@@ -209,6 +209,10 @@ class PrioritizationEngine:
             spliceai_scores = self._score_loader.lookup_batch(
                 keys, self._spliceai_scores
             )
+        elif self._config.spliceai_from_gnomad:
+            # A configured SpliceAI file or database always wins; the gnomAD
+            # record value is the fallback source.
+            spliceai_scores = [v.gnomad_spliceai_ds_max for v in batch]
 
         return score_variants(
             batch,

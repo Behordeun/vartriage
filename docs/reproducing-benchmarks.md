@@ -35,7 +35,7 @@ uv run python scripts/reproduce_benchmark.py run \
   --out-dir validation_results/reproduce
 ```
 
-`--benchmark` picks the benchmark: `stage3` (the default) or `erepo`. `--truth-dir` and `--expected` default to that benchmark's files in `validation/`. `--skip-verify` continues after an input mismatch and records the mismatch in the manifest.
+`--benchmark` picks the benchmark: `stage3` (the default), `erepo`, or `erepo-gnomad-spliceai`, which is the eRepo benchmark with SpliceAI read from the gnomAD records (`--spliceai-from-gnomad`) and its own expected file, `validation/expected_erepo_gnomad_spliceai.json`. `--truth-dir` and `--expected` default to that benchmark's files in `validation/`. `--skip-verify` continues after an input mismatch and records the mismatch in the manifest.
 
 The first run builds annotation caches for the GTF and REVEL files and takes longer than later runs. The gnomAD lookups go over the network and are stored in `remote_cache.db` inside the output directory. A new output directory therefore starts with an empty cache, so the counts cannot depend on what earlier runs left in `~/.vartriage/remote_cache.db`. Pass `--remote-cache <path>` to reuse a cache from an earlier run of this benchmark, which makes a repeat run work offline.
 

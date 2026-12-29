@@ -58,6 +58,15 @@ _POP_AF_KEYS: tuple[str, ...] = (
 # gnomAD v4 names it nhomalt; it is split per-ALT like the AF_* fields.
 _HOM_COUNT_KEY = "nhomalt"
 
+# SpliceAI maximum delta score that gnomAD v4 carries on each site record.
+# The VCF declares it Number=1 (one value per record, not per ALT), so it is
+# only attributed to an allele when the record has a single ALT.
+SPLICEAI_KEY = "spliceai_ds_max"
+
+# Suffix on the population cache id. Version 2 maps also carry SPLICEAI_KEY,
+# so maps cached before it was parsed are not read back as "no SpliceAI".
+_POPULATION_CACHE_VERSION = "pop2"
+
 _VariantKey = tuple[str, int, str, str]
 
 
@@ -271,7 +280,9 @@ class RemoteTabixGnomAD:
 
         # Phase 1: check the population cache. A stored empty map is a hit
         # (confirmed queried, nothing found) and leaves the result at None.
-        cached_maps = self._cache.get_population_batch(self._source_id, list(variants))
+        cached_maps = self._cache.get_population_batch(
+            self._population_source_id, list(variants)
+        )
         for i, af_map in enumerate(cached_maps):
             if af_map is None:
                 uncached_indices.append(i)
@@ -319,7 +330,7 @@ class RemoteTabixGnomAD:
                         # another caller stored in the meantime.
                         unresolved = set(missing_variants)
                         stored = self._cache.get_population_batch(
-                            self._source_id, missing_variants
+                            self._population_source_id, missing_variants
                         )
                         for variant, af_map in zip(
                             missing_variants, stored, strict=True
@@ -349,7 +360,7 @@ class RemoteTabixGnomAD:
                 group_entries.append(
                     (chrom_g, pos_g, ref_g, alt_g, group_maps.get(variant, {}))
                 )
-            self._cache.put_population_batch(self._source_id, group_entries)
+            self._cache.put_population_batch(self._population_source_id, group_entries)
 
         return results
 
@@ -409,6 +420,11 @@ class RemoteTabixGnomAD:
         self._genomes_tabix_handles.clear()
 
         self._cache.close()
+
+    @property
+    def _population_source_id(self) -> str:
+        """Cache id for per-population maps, versioned by the fields they hold."""
+        return f"{self._source_id}|{_POPULATION_CACHE_VERSION}"
 
     @property
     def network_fetches(self) -> int:
@@ -783,6 +799,11 @@ class RemoteTabixGnomAD:
             if "AF" in af_map:
                 entries.append((pos, ref, alt, af_map))
 
+        if len(alts) == 1 and entries:
+            spliceai = _parse_float(_extract_info_field(info_field, SPLICEAI_KEY))
+            if spliceai is not None:
+                entries[0][3][SPLICEAI_KEY] = spliceai
+
         return entries or None
 
     def _get_tabix_for_chrom(
@@ -885,6 +906,16 @@ def _close_late_tabix_handle(
     handle = future.result()
     with contextlib.suppress(Exception):
         handle.close()
+
+
+def _parse_float(raw: str | None) -> float | None:
+    """Parse one INFO value as a float, or return None for missing or malformed."""
+    if raw is None or raw in (".", ""):
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return None
 
 
 def _extract_info_field(info: str, key: str) -> str | None:
