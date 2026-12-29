@@ -2,7 +2,7 @@
 
 A streaming computational triage pre-filter and VUS stratification pipeline for identifying, prioritizing, and classifying genetic variants from VCF data. Processes whole-genome scale files (4M+ variants) under 2GB memory via batched iterators.
 
-VarTriage is a research-use computational pre-filter for genomics pipelines. By implementing the ClinGen SVI Bayesian point system, it keeps a high positive predictive value on positive calls (0.999 against ClinVar expert-panel P/LP and B/LB assertions in the v1.5.0 benchmark) while conservatively holding variants lacking experimental functional assays or patient-level segregation data at VUS rather than risking clinical overcalls.
+VarTriage is a research-use computational pre-filter for genomics pipelines. By implementing the ClinGen SVI Bayesian point system, it keeps a high positive predictive value on positive calls (0.998 against ClinVar expert-panel P/LP and B/LB assertions in the eRepo benchmark) while conservatively holding variants lacking experimental functional assays or patient-level segregation data at VUS rather than risking clinical overcalls.
 
 Reads a VCF, applies quality filters, annotates functional consequence and population frequency, computes pathogenicity scores, runs ACMG/AMP evidence classification, and writes a ranked candidate list in JSON, CSV, PDF, annotated VCF, or clinical HTML/PDF/DOCX.
 
