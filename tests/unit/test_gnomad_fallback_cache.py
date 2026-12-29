@@ -152,7 +152,9 @@ def test_failed_fallback_uses_a_frequency_another_caller_cached(
         if not is_genomes:
             return True, {}
         # Another process finishes first and stores the genomes frequency.
-        other._cache.put_population_batch(other._source_id, [(*VARIANT, GENOMES_MAP)])
+        other._cache.put_population_batch(
+            other._population_source_id, [(*VARIANT, GENOMES_MAP)]
+        )
         return False, {}
 
     with patch.object(

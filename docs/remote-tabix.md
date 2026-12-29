@@ -89,6 +89,18 @@ When multiple score sources are available:
 
 If both `--cadd-scores` and `--cadd-remote` are specified, the local file wins and a log message notes the override.
 
+## SpliceAI from gnomAD records
+
+gnomAD v4 site records carry `spliceai_ds_max`, the SpliceAI maximum delta score. With `--spliceai-from-gnomad` (or `PrioritizationConfig(spliceai_from_gnomad=True)`) vartriage uses that value as the SpliceAI score, read from the same remote queries that supply frequencies, so no SpliceAI download is needed. A SpliceAI file or database, when configured, takes precedence.
+
+Limits:
+
+- Only variants present in gnomAD get a score. Many rare pathogenic splice variants are absent from gnomAD, so they still get none.
+- The field is per site (`Number=1`), so a multi-allelic record's value is not assigned to any of its alleles.
+- It needs remote gnomAD frequencies (`--gnomad-remote`) in `--mode local`. A local gnomAD file does not carry the score and disables the remote backend, so the CLI exits with an error in that case, in API or hybrid mode, and for cohort runs. A library run that sets the option without a per-population gnomAD backend logs a warning.
+- Non-finite values (`nan`, `inf`) are treated as missing.
+- The scores come from Illumina's SpliceAI. Illumina makes its precomputed annotations free for academic and not-for-profit use and asks for a commercial licence otherwise, so check those terms before using the option in other settings.
+
 ## Caching
 
 Scores are cached in a SQLite database at `~/.vartriage/remote_cache.db`.
@@ -99,7 +111,7 @@ Scores are cached in a SQLite database at `~/.vartriage/remote_cache.db`.
 
 **Cache schema:** `(source, chrom, pos, ref, alt)` compound primary key with `score` and `fetched_at` columns. A parallel `remote_score_absences` table, keyed the same way, records variants that a successful remote query confirmed are absent from the source. The per-population frequency maps live in their own `remote_population_scores` table. All three tables share the TTL and clinical-pinning semantics.
 
-**Cache ids:** each entry is stored under a source id built from the preset name, or from a hash of a raw URL. When the genomes fallback is active, the id also names the fallback source. Before v1.5.0 the fallback results were stored under the plain exomes id that older exomes-only releases also used, so an empty entry from one of those releases stopped the fallback for that variant. Those old entries are no longer read; the first run after upgrading queries the affected variants again.
+**Cache ids:** each entry is stored under a source id built from the preset name, or from a hash of a raw URL. When the genomes fallback is active, the id also names the fallback source. Before v1.5.0 the fallback results were stored under the plain exomes id that older exomes-only releases also used, so an empty entry from one of those releases stopped the fallback for that variant. Those old entries are no longer read; the first run after upgrading queries the affected variants again. Per-population maps are also stored under a versioned id (suffix `|pop2`) because they now carry the SpliceAI score, so maps cached before that change are queried again once.
 
 **Confirmed-absence caching:** when a successful remote query returns no record for a variant, that confirmed absence is cached so later runs serve it as a hit returning no frequency, rather than re-querying the remote server every time. A variant genuinely missing from gnomAD (common in clinical cohorts enriched for rare disease) is therefore fetched once, not on every run. The absence is recorded only when the query itself succeeded: a transient read failure (timeout, socket error, truncated block) is never stored as an absence, so a variant that was merely unreachable is re-queried on the next run rather than silently pinned as absent. The same holds for the genomes fallback: if the exomes query succeeds and the genomes query fails, the variant is not cached as absent. Under `--remote-cache-ttl -1` this boundary matters for clinical reproducibility: a network hiccup cannot leave a variant permanently recorded as absent.
 

@@ -149,7 +149,9 @@ def validate_spliceai_scores(
     for i, score in enumerate(scores):
         if score is None:
             continue
-        if score < 0.0 or score > 1.0:
+        # Written as a chained comparison so NaN, which fails every
+        # comparison, is rejected along with out-of-range values.
+        if not 0.0 <= score <= 1.0:
             warnings.warn(
                 f"SpliceAI score ({score}) at index {i} outside valid range "
                 f"[0.0, 1.0]; excluding from composite calculation.",

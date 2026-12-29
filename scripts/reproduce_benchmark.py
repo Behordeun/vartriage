@@ -95,6 +95,16 @@ BENCHMARKS: dict[str, BenchmarkSpec] = {
         runner_flags=("--stratify",),
         builder_flags=("--include-vus",),
     ),
+    # Same truth set as erepo, with SpliceAI read from the gnomAD records the
+    # run already fetches. Its expected file is separate, so the two runs
+    # measure the effect of that one source.
+    "erepo-gnomad-spliceai": BenchmarkSpec(
+        truth_key="erepo_truth_set",
+        truth_dir=PROJECT_ROOT / "validation" / "erepo_truth_set",
+        expected=PROJECT_ROOT / "validation" / "expected_erepo_gnomad_spliceai.json",
+        runner_flags=("--stratify", "--spliceai-from-gnomad"),
+        builder_flags=("--include-vus",),
+    ),
 }
 
 

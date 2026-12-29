@@ -67,6 +67,24 @@ The figures follow from the ClinGen SVI point system (Tavtigian et al. 2018, 202
 
 These are agreement figures against ClinVar expert assertions on one truth set. They are not a clinical error rate.
 
+### With SpliceAI from gnomAD records
+
+The `erepo-gnomad-spliceai` benchmark runs the same truth set and inputs with `--spliceai-from-gnomad`, which reads the SpliceAI delta score that gnomAD v4.1 publishes per site (`spliceai_ds_max`) from the gnomAD records the run already fetches. Nothing else changes, and no extra download is needed. Rerun it with `scripts/reproduce_benchmark.py run --benchmark erepo-gnomad-spliceai --references-dir <dir> --out-dir <dir>`, which compares the result with `validation/expected_erepo_gnomad_spliceai.json`.
+
+Only variants that have a gnomAD record get a score. A rare pathogenic splice variant that gnomAD never observed gets none, so this source covers less than the genome-wide SpliceAI files. In the truth set, 40.1% of expert P/LP canonical splice-site variants have a gnomAD SpliceAI score and 34.1% score above 0.8. The scores come from Illumina's SpliceAI and keep Illumina's terms of use (see [Remote tabix](remote-tabix.md)).
+
+| Metric | Without SpliceAI | With gnomAD SpliceAI | 95% CI | n |
+| --- | --- | --- | --- | --- |
+| PPV | 0.999 | 0.999 | [0.998, 0.999] | 6,820 |
+| PPV counting P/LP calls on expert VUS as unsupported | 0.985 | 0.981 | [0.977, 0.984] | 6,946 |
+| Pathogenic sensitivity | 0.517 | 0.543 | [0.534, 0.552] | 12,545 |
+| Specificity | 0.997 | 0.997 | [0.995, 0.999] | 2,940 |
+| NPV | 0.270 | 0.338 | [0.329, 0.348] | 8,665 |
+| Cohen's $\kappa$, 3 tiers | 0.363 | 0.415 | n/a | 22,113 |
+| Cohen's $\kappa$, 5 tiers | 0.117 | 0.128 | n/a | 22,113 |
+
+True positives rise from 6,482 to 6,812 and false positives from 6 to 8. Splice-site sensitivity goes from 0.000 to 0.243 [0.220, 0.266], and 31 expert VUS splice-site variants are called P/LP. Synonymous benign recall goes from 0.388 to 0.568, because BP7 needs a SpliceAI score showing no splice impact and now has one. The other strata do not change. Expert VUS called P/LP go from 95 to 126.
+
 ---
 
 ## Stage 3 Full-Genome Validation Benchmark (v1.4.4)
