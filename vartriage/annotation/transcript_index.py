@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 logger = logging.getLogger(__name__)
 
@@ -203,6 +204,7 @@ class TranscriptCDSIndex:
     def __init__(self) -> None:
         self._transcripts: dict[str, TranscriptCDS] = {}
         self._finalized: bool = False
+        self._by_gene: dict[str, list[TranscriptCDS]] | None = None
 
     def add_cds_exon(
         self,
@@ -245,6 +247,7 @@ class TranscriptCDSIndex:
             CDSExon(start=start, end=end, frame=frame)
         )
         self._finalized = False
+        self._by_gene = None
 
     def finalize(self) -> None:
         """Sort all transcript CDS exons. Call after GTF parsing is complete."""
@@ -301,6 +304,39 @@ class TranscriptCDSIndex:
             return None
         best = max(candidates, key=lambda t: len(t.cds_exons))
         return best.escape_zone()
+
+    def is_canonical_splice(
+        self, gene_name: str, chrom: str, start: int, end: int
+    ) -> bool:
+        """True when a variant touches a canonical splice site of the gene.
+
+        The canonical sites are the first two and last two intronic bases of
+        each intron between consecutive CDS exons of a transcript of
+        ``gene_name``: the +1/+2 donor and -1/-2 acceptor positions on either
+        strand. ``start`` and ``end`` are the variant's 0-based half-open
+        reference span. Introns in UTRs are not considered, because a splice
+        change there does not remove coding sequence.
+        """
+        for transcript in self._transcripts_for_gene(gene_name):
+            if transcript.chrom != chrom:
+                continue
+            exons = transcript.cds_exons
+            for left, right in pairwise(exons):
+                donor_or_acceptor = (left.end, left.end + 2)
+                acceptor_or_donor = (right.start - 2, right.start)
+                for site_start, site_end in (donor_or_acceptor, acceptor_or_donor):
+                    if start < site_end and end > site_start:
+                        return True
+        return False
+
+    def _transcripts_for_gene(self, gene_name: str) -> list[TranscriptCDS]:
+        """Transcripts of one gene, from a map built once on first use."""
+        if self._by_gene is None:
+            by_gene: dict[str, list[TranscriptCDS]] = {}
+            for transcript in self._transcripts.values():
+                by_gene.setdefault(transcript.gene_name, []).append(transcript)
+            self._by_gene = by_gene
+        return self._by_gene.get(gene_name, [])
 
     @property
     def transcript_count(self) -> int:

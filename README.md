@@ -518,7 +518,7 @@ When only two scores are available, weights redistribute proportionally. Single 
 
 | Tag           | Strength    | Condition                                                                                                        |
 | ------------- | ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| PVS1          | Very Strong | Nonsense/Frameshift in a LoF-mechanism gene (ClinGen-curated), or Splice_Site + SpliceAI > 0.8                   |
+| PVS1          | Very Strong | Nonsense, frameshift or canonical +/-1/2 splice variant in a LoF-mechanism gene (ClinGen-curated), or another splice-site window variant with SpliceAI > 0.8 |
 | PVS1_Strong   | Strong      | PVS1 downgraded: gene not on LoF-mechanism set, or null variant escapes NMD (last exon, final junction, 1-exon)  |
 | PS1           | Strong      | Same amino acid change as ClinVar Pathogenic via different nucleotide (requires protein index + reference FASTA) |
 | PM1           | Moderate    | Missense in a critical functional domain (missense constraint region, gnomAD mis_z > 3.09)                       |
