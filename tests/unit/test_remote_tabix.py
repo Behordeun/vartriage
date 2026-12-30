@@ -600,6 +600,8 @@ class TestRemoteTabixGnomAD:
             gnomad_remote_url="https://example.com/{chrom}.vcf.bgz",
             cache_path=tmp_path / "test_gnomad_cache.db",
             cache_ttl_days=30,
+            # Deferred passes still run; the delay before each is dropped.
+            deferred_retry_delay=0,
         )
 
     @patch("vartriage.remote.gnomad.pysam.TabixFile")
@@ -614,6 +616,7 @@ class TestRemoteTabixGnomAD:
             cache_ttl_days=30,
             connect_timeout=0.2,
             max_retries=0,
+            deferred_retry_passes=0,
         )
 
         def _never_returns(_url: str) -> object:
@@ -644,6 +647,7 @@ class TestRemoteTabixGnomAD:
             connect_timeout=10.0,
             read_timeout=0.2,
             max_retries=0,
+            deferred_retry_passes=0,
         )
 
         mock_tabix = MagicMock()
@@ -1154,13 +1158,18 @@ class TestPopulationLookupBatch:
         from vartriage.remote.cache import RemoteScoreCache
         from vartriage.remote.gnomad import RemoteTabixGnomAD
 
-        config = RemoteTabixConfig(gnomad_remote_url="gnomad-genomes-v4-grch38")
+        config = RemoteTabixConfig(
+            gnomad_remote_url="gnomad-genomes-v4-grch38", deferred_retry_delay=0
+        )
         backend = object.__new__(RemoteTabixGnomAD)
         backend._config = config
         backend._genomes_url_template = None
         backend._genomes_tabix_handles = {}
         backend._breaker = CircuitBreaker()
         backend._network_fetches = 0
+        backend._frequency_lookup_failures = 0
+        backend._population_lookup_failures = 0
+        backend._has_mitochondrial_file = True
         backend._source_id = "gnomad-genomes-v4-grch38"
         backend._cache = RemoteScoreCache(
             db_path=tmp_path / "pop_cache.db", ttl_days=-1
@@ -1246,13 +1255,18 @@ class TestPopulationCacheTransientFailure:
         from vartriage.remote.cache import RemoteScoreCache
         from vartriage.remote.gnomad import RemoteTabixGnomAD
 
-        config = RemoteTabixConfig(gnomad_remote_url="gnomad-genomes-v4-grch38")
+        config = RemoteTabixConfig(
+            gnomad_remote_url="gnomad-genomes-v4-grch38", deferred_retry_delay=0
+        )
         backend = object.__new__(RemoteTabixGnomAD)
         backend._config = config
         backend._genomes_url_template = None
         backend._genomes_tabix_handles = {}
         backend._breaker = CircuitBreaker()
         backend._network_fetches = 0
+        backend._frequency_lookup_failures = 0
+        backend._population_lookup_failures = 0
+        backend._has_mitochondrial_file = True
         backend._source_id = "gnomad-genomes-v4-grch38"
         backend._cache = RemoteScoreCache(
             db_path=tmp_path / "pop_cache.db", ttl_days=-1

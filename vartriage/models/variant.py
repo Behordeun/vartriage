@@ -418,6 +418,12 @@ class AnnotatedVariant:
     frequency_state : Optional[ResolutionState]
         Tri-state lookup outcome (FOUND, CONFIRMED_ABSENT, LOOKUP_FAILED),
         or None if unconsulted.
+    population_frequency_state : Optional[ResolutionState]
+        Outcome of the per-population gnomAD lookup, or None when the
+        frequency backend has no per-population lookup or the frequency came
+        from HelixMTdb. LOOKUP_FAILED means ``population_frequencies`` is
+        None because the remote query failed, not because gnomAD lacks the
+        variant.
     secondary_finding : bool
         True when ``--secondary-findings`` is active and the gene is on the
         ACMG SF list.
@@ -443,6 +449,7 @@ class AnnotatedVariant:
     gene_context: GeneContext | None = None
     protein_change: ProteinChange | None = None
     frequency_state: ResolutionState | None = None
+    population_frequency_state: ResolutionState | None = None
     secondary_finding: bool = False
     gnomad_spliceai_ds_max: float | None = None
 

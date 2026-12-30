@@ -47,12 +47,13 @@ The script exits with one of these codes:
 | 1 | Bad or missing arguments, a missing expected-counts file or a pipeline error |
 | 2 | An input is missing or its SHA-256 differs from the lock |
 | 3 | The run finished but the counts differ from the expected values |
+| 4 | A remote gnomAD lookup the run used did not complete, so the counts are not compared and the metrics are saved as `metrics.incomplete.json` |
 
 ## What the run writes
 
 `metrics.json` holds the PPV, sensitivity, specificity and NPV with Wilson intervals, the confusion matrix and the raw counts. `manifest.json` sits next to it and records the vartriage version from the installed package and from `pyproject.toml`, the git commit and whether the tree had uncommitted changes, the Python and package versions, the SHA-256 of each input, the lock file hash, the command line and the run time.
 
-Counts are compared exactly, including the VUS-tier and per-consequence results for `erepo`. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs when every remote gnomAD lookup completes. A transient remote failure can leave some variants without population frequencies, so rerun the benchmark before reading a small difference as a change in behaviour. The expected Stage 3 figures are TP 6,870, FP 8, TN 2,240 and FN 5,675.
+Counts are compared exactly, including the VUS-tier and per-consequence results for `erepo`. A missing expected-counts file is an error; pass `--no-compare` to run without the comparison. Results from an earlier run in the same output directory are removed before the new run starts, so a failed run never leaves files that look like its output. Use a separate `--out-dir` for each run. The pipeline is deterministic for fixed inputs once every remote gnomAD lookup has completed, and the run checks that: it counts the variants it classified whose global-frequency or population lookup failed (mitochondrial variants are left out, because gnomAD v4 has no chrM file). The count comes from the run's own results, so another run sharing the cache cannot hide it. It is recorded as `remote_lookup_failures` in the manifest and the metrics, and a non-zero count ends the run with exit code 4 before any comparison, with the metrics renamed to `metrics.incomplete.json`, so a remote outage cannot produce figures. Failed lookups are not cached, so rerunning with the same `--out-dir` queries only those variants again. The expected Stage 3 figures are TP 6,870, FP 8, TN 2,240 and FN 5,675.
 
 ## When the counts change on purpose
 

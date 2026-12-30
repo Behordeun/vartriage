@@ -42,6 +42,14 @@ class RemoteTabixConfig:
     batch_window_bp : int
         When variants cluster within this window (bp), they are grouped
         into a single range query to reduce HTTP round-trips.
+    deferred_retry_passes : int
+        After a batch, ranges whose queries still failed are retried this
+        many more times before their variants are reported as lookup_failed.
+        Must be >= 0; 0 disables deferred retries.
+    deferred_retry_delay : float
+        Seconds to wait before each deferred pass. The default outlasts the
+        circuit breaker's 30 s recovery window, so a pass can probe a remote
+        that was refusing connections. Must be >= 0.
 
     Raises
     ------
@@ -58,6 +66,8 @@ class RemoteTabixConfig:
     read_timeout: float = 30.0
     max_retries: int = 3
     batch_window_bp: int = 10_000
+    deferred_retry_passes: int = 2
+    deferred_retry_delay: float = 45.0
 
     def __post_init__(self) -> None:
         if self.cache_ttl_days < -1:
@@ -71,6 +81,14 @@ class RemoteTabixConfig:
         if self.batch_window_bp < 1:
             raise ValueError(
                 f"batch_window_bp must be >= 1, got {self.batch_window_bp}"
+            )
+        if self.deferred_retry_passes < 0:
+            raise ValueError(
+                f"deferred_retry_passes must be >= 0, got {self.deferred_retry_passes}"
+            )
+        if self.deferred_retry_delay < 0:
+            raise ValueError(
+                f"deferred_retry_delay must be >= 0, got {self.deferred_retry_delay}"
             )
 
     @property

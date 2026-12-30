@@ -120,6 +120,7 @@ class AnnotationEngine:
     def __init__(self, config: AnnotationConfig) -> None:
         self._config = config
         self._warnings: list[MissingDataWarning] = []
+        self._population_lookup_failures = 0
 
         # Validate file paths upfront (fail-fast)
         self._validate_paths(config)
@@ -230,6 +231,7 @@ class AnnotationEngine:
             frequency, and ClinVar clinical significance.
         """
         batch_size = self._config.batch_size
+        self._population_lookup_failures = 0
 
         while True:
             batch = list(islice(variants, batch_size))
@@ -237,6 +239,15 @@ class AnnotationEngine:
                 break
 
             yield from self._annotate_batch(batch)
+
+        if self._population_lookup_failures:
+            logger.warning(
+                "%d variants have no gnomAD population frequencies because the "
+                "remote lookup failed or the release has no file for their "
+                "chromosome. PM2 is withheld for them and BA1/BS1 use the global "
+                "frequency; rerun to query failed lookups again.",
+                self._population_lookup_failures,
+            )
 
     def _annotate_batch(self, batch: list[Variant]) -> list[AnnotatedVariant]:
         """Run consequence + frequency + ClinVar on a single batch."""
@@ -285,8 +296,8 @@ class AnnotationEngine:
         # Per-population frequencies, when the backend can provide them. This
         # lets BA1/BS1/PM2 reason about a variant common in one ancestry but
         # globally rare, instead of only the single global number.
-        population_frequencies, gnomad_spliceai = self._lookup_population_frequencies(
-            variant_keys
+        population_frequencies, gnomad_spliceai, population_states = (
+            self._lookup_population_frequencies(variant_keys)
         )
 
         # Mitochondrial frequency fallback for chrM variants
@@ -301,6 +312,9 @@ class AnnotationEngine:
                         freq_states[i] = ResolutionState.FOUND
                     else:
                         freq_states[i] = ResolutionState.CONFIRMED_ABSENT
+                    # gnomAD has no mitochondrial file, so its population
+                    # lookup is not the source for this variant.
+                    population_states[i] = None
 
         # ClinVar lookup
         clinvar_assertions: list[ClinVarAssertion | None] = []
@@ -350,6 +364,19 @@ class AnnotationEngine:
                         )
                     )
 
+            if population_states[i] is ResolutionState.LOOKUP_FAILED:
+                self._population_lookup_failures += 1
+                self._warnings.append(
+                    MissingDataWarning(
+                        chrom=variant.chrom,
+                        pos=variant.pos,
+                        ref=variant.ref,
+                        alt=variant.alt,
+                        source="gnomAD_populations",
+                        reason="lookup_failed",
+                    )
+                )
+
             if clinvar_unknown and self._clinvar_db is not None:
                 self._warnings.append(
                     MissingDataWarning(
@@ -375,6 +402,7 @@ class AnnotationEngine:
                     protein_change=protein_changes[i],
                     population_frequencies=population_frequencies[i],
                     frequency_state=state,
+                    population_frequency_state=population_states[i],
                     gnomad_spliceai_ds_max=gnomad_spliceai[i],
                 )
             )
@@ -383,7 +411,11 @@ class AnnotationEngine:
 
     def _lookup_population_frequencies(
         self, variant_keys: list[tuple[str, int, str, str]]
-    ) -> tuple[list[PopulationFrequencies | None], list[float | None]]:
+    ) -> tuple[
+        list[PopulationFrequencies | None],
+        list[float | None],
+        list[ResolutionState | None],
+    ]:
         """Fetch per-population frequencies when the backend supports them.
 
         Backends that only expose the global lookup (polars, dict) leave
@@ -396,14 +428,25 @@ class AnnotationEngine:
         maximum delta score carried on the same gnomAD record (None when
         absent). The score is not a frequency; it rides along because the
         same record supplies it.
+
+        The third list holds each lookup's outcome when the backend reports
+        one (``lookup_batch_population_resolutions``), else None, so a failed
+        remote query is not read as "absent from gnomAD".
         """
         empty: list[PopulationFrequencies | None] = [None] * len(variant_keys)
         no_scores: list[float | None] = [None] * len(variant_keys)
+        states: list[ResolutionState | None] = [None] * len(variant_keys)
         db = self._frequency_db
         if db is None or not hasattr(db, "lookup_batch_populations"):
-            return empty, no_scores
+            return empty, no_scores, states
 
-        maps = db.lookup_batch_populations(variant_keys)
+        maps: list[dict[str, float] | None]
+        if hasattr(db, "lookup_batch_population_resolutions"):
+            resolutions = db.lookup_batch_population_resolutions(variant_keys)
+            maps = [res.value for res in resolutions]
+            states = [res.state for res in resolutions]
+        else:
+            maps = db.lookup_batch_populations(variant_keys)
         result: list[PopulationFrequencies | None] = []
         spliceai: list[float | None] = []
         for af_map in maps:
@@ -424,7 +467,7 @@ class AnnotationEngine:
                     hom_count=_coerce_hom_count(af_map.get("nhomalt")),
                 )
             )
-        return result, spliceai
+        return result, spliceai, states
 
     def _lookup_review_statuses(
         self, variant_keys: list[tuple[str, int, str, str]]

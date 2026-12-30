@@ -14,7 +14,8 @@ Usage:
     python scripts/reproduce_benchmark.py rebuild-truth --work-dir /tmp/truth_work
 
 Exit codes: 0 on success, 1 on a usage or pipeline problem, 2 when an input hash
-does not match the lock, 3 when the metrics differ from the expected values.
+does not match the lock, 3 when the metrics differ from the expected values, 4
+when a remote gnomAD lookup the run used did not complete.
 """
 
 from __future__ import annotations
@@ -44,12 +45,14 @@ EXIT_OK = 0
 EXIT_USAGE = 1
 EXIT_HASH_MISMATCH = 2
 EXIT_METRIC_MISMATCH = 3
+EXIT_INCOMPLETE_LOOKUPS = 4
 
 HASH_CHUNK_BYTES = 8 * 1024 * 1024
 TRUTH_BUILD_TIMEOUT_SECONDS = 3600
 
-# Counts must match exactly. The pipeline is deterministic for fixed inputs,
-# so a one-variant difference is a real change in behaviour.
+# Counts must match exactly. The pipeline is deterministic for fixed inputs
+# once every remote lookup has completed, which the run checks before
+# comparing, so a one-variant difference is then a real change in behaviour.
 EXACT_FIELDS: tuple[str, ...] = (
     "truth_total",
     "matched",
@@ -331,6 +334,7 @@ def write_manifest(
     expected_path: Path | None,
     remote_cache: Path,
     cache_started_empty: bool,
+    lookup_failures: int,
 ) -> None:
     """Write the reproducibility manifest next to the metrics file."""
     manifest = {
@@ -354,6 +358,7 @@ def write_manifest(
         "run_seconds": round(seconds, 1),
         "remote_cache": str(remote_cache),
         "remote_cache_started_empty": cache_started_empty,
+        "remote_lookup_failures": lookup_failures,
     }
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
@@ -431,6 +436,16 @@ def command_run(args: argparse.Namespace) -> int:
         return EXIT_USAGE
 
     observed = load_json(metrics_path)
+    lookup_failures = observed.get("remote_lookup_failures")
+    if not isinstance(lookup_failures, int):
+        print("error: the metrics do not report remote lookup failures.")
+        return EXIT_USAGE
+    if lookup_failures:
+        # Keep the file for inspection under a name no consumer of
+        # metrics.json will pick up as a finished result.
+        incomplete_path = args.out_dir / "metrics.incomplete.json"
+        metrics_path.replace(incomplete_path)
+        metrics_path = incomplete_path
     differences: list[str] | None = None
     expected_path: Path | None = None
     if not args.no_compare:
@@ -447,8 +462,17 @@ def command_run(args: argparse.Namespace) -> int:
         expected_path=expected_path,
         remote_cache=remote_cache,
         cache_started_empty=cache_started_empty,
+        lookup_failures=lookup_failures,
     )
     print(f"Wrote {metrics_path} and {manifest_path}")
+
+    if lookup_failures:
+        print(
+            f"error: {lookup_failures} truth variants have no completed remote "
+            "gnomAD lookup, so these figures are incomplete. Rerun with the same "
+            "--out-dir (or --remote-cache) to query only those variants again."
+        )
+        return EXIT_INCOMPLETE_LOOKUPS
 
     if differences:
         print("Metrics differ from the expected values:")
