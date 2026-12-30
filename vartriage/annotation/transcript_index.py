@@ -317,6 +317,10 @@ class TranscriptCDSIndex:
         reference span. Introns in UTRs are not considered, because a splice
         change there does not remove coding sequence.
         """
+        if not self._finalized:
+            # The intron boundaries are read from neighbouring exons, which are
+            # only in genomic order once finalize() has sorted them.
+            self.finalize()
         for transcript in self._transcripts_for_gene(gene_name):
             if transcript.chrom != chrom:
                 continue
