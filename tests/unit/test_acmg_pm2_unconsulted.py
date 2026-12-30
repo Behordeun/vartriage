@@ -367,7 +367,8 @@ class TestPipelineReattachmentPreservesFrequencyState:
             frequency_state=ResolutionState.LOOKUP_FAILED,
         )
 
-        reattached = pipeline._reattach_annotations([variant], [annotated])
+        carriers = pipeline._variants_with_gene_info(iter([annotated]))
+        reattached = list(pipeline._reattach_annotations(carriers))
         assert len(reattached) == 1
         assert reattached[0].frequency_state is ResolutionState.LOOKUP_FAILED
         assert reattached[0].frequency_unknown is False
