@@ -18,7 +18,9 @@ Null variant in a gene where loss-of-function is a known mechanism of disease.
 | --------- | ---------- | -------- |
 | Nonsense or Frameshift in a gene with an established LoF disease mechanism | Always | Very Strong (downgraded to Strong on NMD escape) |
 | Nonsense or Frameshift in a gene not established as LoF-mechanism | Always | Strong (PVS1_Strong) |
-| Splice site | SpliceAI max delta > 0.8 | Very Strong |
+| Canonical splice site (+/-1 or +/-2 intronic base of a coding intron) in a gene with an established LoF disease mechanism | Always | Very Strong |
+| Canonical splice site in a gene not established as LoF-mechanism | Always | Strong (PVS1_Strong) |
+| Other splice-site window variant (the last two exonic bases at an exon edge) | SpliceAI max delta > 0.8 | Very Strong |
 
 PVS1 reaches Very Strong only when loss of function is an **established disease mechanism** for the gene, determined from a curated LoF-mechanism gene set. The bundled set (`vartriage/data/lof_mechanism_genes.tsv`, since v1.2.0) is derived from the ClinGen gene curation list: a gene qualifies when its ClinGen Haploinsufficiency Score is 3 (sufficient evidence for dominant haploinsufficiency) or 30 (gene associated with an autosomal recessive phenotype). Both encode an established LoF mechanism per the ClinGen PVS1 decision tree (Abou Tayoun et al. 2018). A gene not on the set fails closed to Strong.
 
@@ -26,7 +28,9 @@ gnomAD constraint (pLI/LOEUF) is **not** used to grant Very Strong. Those metric
 
 A lab can supply its own `lof_gene_list` to the classifier to override the bundled set, for example a VCEP-curated mechanism list. Genes on the supplied list receive Very Strong; genes off it fail closed to Strong.
 
-If a splice-site variant lacks SpliceAI data, PVS1 is not assigned and "SpliceAI" is recorded as a missing source.
+ACMG/AMP 2015 lists canonical +/-1 and +/-2 splice variants among null variants, so they are gated on the loss-of-function mechanism like nonsense and frameshift variants and need no SpliceAI score. A position counts as canonical when it is one of the first two or last two bases of an intron between consecutive CDS exons of a transcript of the gene, read from the GTF's CDS records; introns in UTRs are not counted. The ClinGen PVS1 decision tree can lower the strength further for a canonical splice variant whose predicted exon skipping keeps the reading frame or removes only a small part of the protein. That refinement needs an exon-skipping prediction and is not implemented, so a canonical splice variant in an established LoF gene is assigned Very Strong. The NMD-escape downgrade used for nonsense and frameshift variants is not applied either, which means a canonical site next to the last exon keeps Very Strong where the ClinGen tree would usually give Strong. `ACMGClassifier(canonical_splice_pvs1=False)` restores the earlier rule.
+
+For the other splice-site window variants, and for every splice-site variant when no transcript structure is available, PVS1 needs SpliceAI > 0.8. If such a variant lacks SpliceAI data, PVS1 is not assigned and "SpliceAI" is recorded as a missing source.
 
 **Required data:** Functional consequence (from GTF annotation). SpliceAI scores for splice-site variants. The curated LoF-mechanism gene set (bundled by default) for Very Strong determination. Transcript CDS structure (from the GTF annotation already loaded for consequence calling) for the NMD-escape downgrade.
 

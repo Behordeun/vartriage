@@ -42,6 +42,10 @@ if TYPE_CHECKING:
             self, gene_name: str, chrom: str, pos: int
         ) -> NMDEscapeZone | None: ...
 
+        def is_canonical_splice(
+            self, gene_name: str, chrom: str, start: int, end: int
+        ) -> bool: ...
+
 
 _PVS1_CONSEQUENCES: frozenset[FunctionalConsequence] = frozenset(
     {
@@ -134,12 +138,15 @@ class ACMGClassifier:
     and combines them through the ClinGen SVI point system.
 
     Pathogenic:
-    - PVS1: null variant (nonsense/frameshift), or splice-site with SpliceAI
-      > 0.8. Strength is Very Strong when loss of function is an established
-      mechanism (curated LoF-mechanism gene list) and Strong otherwise; a Very
-      Strong result is downgraded to Strong when the variant escapes
-      nonsense-mediated decay (last exon, within 50 nt of the final junction,
-      or single-exon gene) given a transcript-structure lookup.
+    - PVS1: null variant (nonsense/frameshift), a splice-site variant at a
+      canonical +/-1 or +/-2 intronic position of a coding intron (needs the
+      transcript-structure lookup), or any other splice-site variant with
+      SpliceAI > 0.8. Strength is Very Strong when loss of function is an
+      established mechanism (curated LoF-mechanism gene list) and Strong
+      otherwise. For nonsense and frameshift variants a Very Strong result is
+      downgraded to Strong when the variant escapes nonsense-mediated decay
+      (last exon, within 50 nt of the final junction, or single-exon gene).
+      Splice-site variants get no NMD downgrade.
     - PS1: same amino acid change as an established pathogenic variant.
     - PM1: missense in a functionally constrained region (gnomAD mis_z).
     - PM2: rare in, or absent from, consulted population data.
@@ -174,6 +181,7 @@ class ACMGClassifier:
         lof_gene_list: frozenset[str] | None = None,
         nmd_lookup: NMDLookup | None = None,
         use_disease_thresholds: bool = False,
+        canonical_splice_pvs1: bool = True,
     ) -> None:
         """Initialize the classifier with optional protein-level ClinVar index.
 
@@ -203,8 +211,17 @@ class ACMGClassifier:
             from the gene's inheritance mode (via ``gene_context``). When
             False (default), fixed thresholds are used for backward
             compatibility.
+        canonical_splice_pvs1 : bool
+            When True (default), a splice-site variant at a canonical +/-1 or
+            +/-2 intronic position of a coding intron is treated as a null
+            variant for PVS1, with the same loss-of-function mechanism gate as
+            nonsense and frameshift variants, whatever its SpliceAI score.
+            Needs ``nmd_lookup`` for the transcript structure. When False, or
+            without the lookup, splice-site PVS1 needs SpliceAI > 0.8 as
+            before.
         """
         self._protein_index = protein_index
+        self._canonical_splice_pvs1 = canonical_splice_pvs1
         self._lof_gene_list = lof_gene_list
         self._nmd_lookup = nmd_lookup
         self._use_disease_thresholds = use_disease_thresholds
@@ -322,7 +339,11 @@ class ACMGClassifier:
         Strong otherwise, including when no curated list establishes the
         mechanism.
 
-        For SPLICE_SITE: fires PVS1 at Very Strong only when SpliceAI > 0.8.
+        For SPLICE_SITE at a canonical +/-1 or +/-2 intronic position of a
+        coding intron: fires PVS1 like a null variant, gated on the loss-of-
+        function mechanism (ACMG treats canonical splice variants as null
+        variants). For any other SPLICE_SITE variant: fires PVS1 at Very
+        Strong only when SpliceAI > 0.8.
         """
         consequence = variant.annotated.consequence
 
@@ -337,6 +358,12 @@ class ACMGClassifier:
             return
 
         if consequence == FunctionalConsequence.SPLICE_SITE:
+            if self._is_canonical_splice(variant):
+                # No NMD downgrade here. That test reads exonic positions, and
+                # a canonical site is intronic, so it would apply to one end of
+                # each intron only.
+                tags.add(self._resolve_pvs1_strength(variant, apply_nmd=False))
+                return
             spliceai = variant.spliceai_score
             if spliceai is None:
                 missing_sources.add("SpliceAI")
@@ -344,7 +371,9 @@ class ACMGClassifier:
             if spliceai > _PVS1_SPLICEAI_THRESHOLD:
                 tags.add(EvidenceTag.PVS1)
 
-    def _resolve_pvs1_strength(self, variant: ScoredVariant) -> EvidenceTag:
+    def _resolve_pvs1_strength(
+        self, variant: ScoredVariant, apply_nmd: bool = True
+    ) -> EvidenceTag:
         """Determine PVS1 strength based on gene LoF mechanism evidence.
 
         PVS1 at Very Strong is warranted only when loss of function is an
@@ -366,6 +395,8 @@ class ACMGClassifier:
         # Explicit gene list establishes the LoF disease mechanism.
         if self._lof_gene_list is not None and gene_name is not None:
             if gene_name in self._lof_gene_list:
+                if not apply_nmd:
+                    return EvidenceTag.PVS1
                 return self._apply_nmd_downgrade(variant, EvidenceTag.PVS1)
             return EvidenceTag.PVS1_STRONG
 
@@ -379,6 +410,23 @@ class ACMGClassifier:
         # ClinGen PVS1 decision tree (Abou Tayoun et al. 2018) gates Very Strong
         # on a curated gene mechanism, never on a population-constraint threshold.
         return EvidenceTag.PVS1_STRONG
+
+    def _is_canonical_splice(self, variant: ScoredVariant) -> bool:
+        """True when the variant sits on a canonical splice site of its gene."""
+        if not self._canonical_splice_pvs1 or self._nmd_lookup is None:
+            return False
+        # A custom lookup written before this rule existed has no such method;
+        # it keeps the SpliceAI rule instead of failing the classification.
+        check = getattr(self._nmd_lookup, "is_canonical_splice", None)
+        if check is None:
+            return False
+        gene_name = variant.annotated.gene_name
+        if gene_name is None:
+            return False
+        v = variant.annotated.variant
+        # VCF positions are 1-based; the transcript index is 0-based half-open.
+        start = v.pos - 1
+        return bool(check(gene_name, v.chrom, start, start + len(v.ref)))
 
     def _apply_nmd_downgrade(
         self, variant: ScoredVariant, resolved: EvidenceTag
