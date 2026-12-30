@@ -14,7 +14,7 @@ The run uses the same pinned inputs as Stage 3: GENCODE v46, the GRCh38 primary 
 
 Three sources of evidence are left out on purpose, and each one lowers some figures:
 
-- **No SpliceAI.** The genome-wide SpliceAI scores are distributed by Illumina behind a sign-in, so they cannot be pinned for anyone who reruns the benchmark. A splice-site variant at a canonical +/-1 or +/-2 intronic position still earns PVS1 as a null variant. Any other splice-site variant needs a SpliceAI score above 0.8 for PVS1, so none of them reaches P/LP in this run.
+- **No SpliceAI.** The genome-wide SpliceAI scores are distributed by Illumina behind a sign-in, so they cannot be pinned for anyone who reruns the benchmark. A splice-site variant at a canonical +/-1 or +/-2 intronic position still earns PVS1, at a strength set by the exon it would skip. Any other splice-site variant needs a SpliceAI score above 0.8 for PVS1, so none of them reaches P/LP in this run.
 - **No ClinVar protein index.** PS1, PM5 and BP1 need a protein index built from ClinVar. ClinVar is also the source of the truth labels, so using it would let the labels leak into the evidence.
 - **No ClinVar annotation.** For the same reason PP5 cannot fire.
 
@@ -22,15 +22,15 @@ Three sources of evidence are left out on purpose, and each one lowers some figu
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
-| PPV (P/LP calls against expert P/LP and B/LB) | 0.998 | [0.997, 0.999] | 7,159 |
-| PPV counting P/LP calls on expert VUS as unsupported | 0.979 | [0.976, 0.982] | 7,298 |
-| Pathogenic sensitivity | 0.570 | [0.561, 0.578] | 12,545 |
-| Specificity | 0.995 | [0.991, 0.997] | 2,251 |
-| NPV | 0.293 | [0.283, 0.304] | 7,637 |
-| Cohen's $\kappa$, 3 tiers (P/LP, VUS, B/LB) | 0.392 | n/a | 22,113 |
-| Cohen's $\kappa$, 5 tiers | 0.121 | n/a | 22,113 |
+| PPV (P/LP calls against expert P/LP and B/LB) | 0.999 | [0.998, 0.999] | 6,890 |
+| PPV counting P/LP calls on expert VUS as unsupported | 0.983 | [0.980, 0.986] | 7,001 |
+| Pathogenic sensitivity | 0.549 | [0.540, 0.557] | 12,545 |
+| Specificity | 0.996 | [0.992, 0.998] | 2,249 |
+| NPV | 0.283 | [0.274, 0.293] | 7,904 |
+| Cohen's $\kappa$, 3 tiers (P/LP, VUS, B/LB) | 0.381 | n/a | 22,113 |
+| Cohen's $\kappa$, 5 tiers | 0.120 | n/a | 22,113 |
 
-Of the 3,947 expert VUS, VarTriage called 3,525 VUS (89.3%), 139 P/LP (3.5%) and 283 B/LB (7.2%). The 139 P/LP calls on expert VUS are what separate the two PPV rows.
+Of the 3,947 expert VUS, VarTriage called 3,553 VUS (90.0%), 111 P/LP (2.8%) and 283 B/LB (7.2%). The 111 P/LP calls on expert VUS are what separate the two PPV rows.
 
 ### By consequence
 
@@ -41,7 +41,7 @@ Sensitivity is the share of expert P/LP variants called P/LP. Benign recall is t
 | Frameshift | 5,409 | 0.866 | [0.856, 0.875] | 7 | 0.143 | 87 | 14 |
 | Nonsense | 2,046 | 0.781 | [0.763, 0.799] | 9 | 0.000 | 65 | 19 |
 | Missense | 3,248 | 0.062 | [0.054, 0.070] | 1,559 | 0.443 | 2,956 | 62 |
-| Splice site | 1,361 | 0.489 | [0.462, 0.515] | 97 | 0.165 | 236 | 44 |
+| Splice site | 1,361 | 0.293 | [0.270, 0.318] | 97 | 0.175 | 236 | 16 |
 | Synonymous | 336 | 0.000 | [0.000, 0.011] | 3,868 | 0.388 | 478 | 0 |
 | In-frame deletion | 110 | 0.000 | [0.000, 0.034] | 36 | 0.111 | 58 | 0 |
 | In-frame insertion | 26 | 0.000 | [0.000, 0.129] | 20 | 0.300 | 32 | 0 |
@@ -59,10 +59,10 @@ The figures follow from the ClinGen SVI point system (Tavtigian et al. 2018, 202
 - **Likely Benign:** $-1$ to $-6$
 - **Benign:** $\le -7$
 
-- **Null variants.** Frameshift, nonsense and canonical splice-site variants in a gene with an established loss-of-function mechanism earn PVS1 at Very Strong (+8). With PM2 (+1) they clear Likely Pathogenic, which is why these strata carry most of the true positives. A canonical splice-site variant is one that touches the first two or last two intronic bases of an intron between two coding exons. The ClinGen PVS1 refinements for splice variants (exon skipping, reading frame, NMD) are not applied, so a canonical site next to the last exon keeps Very Strong.
+- **Null variants.** Frameshift and nonsense variants in a gene with an established loss-of-function mechanism earn PVS1 at Very Strong (+8). With PM2 (+1) they clear Likely Pathogenic, which is why these strata carry most of the true positives. A canonical splice-site variant, one that touches the first two or last two intronic bases of an intron between two coding exons, is rated by the exon it would skip, following the ClinGen PVS1 decision tree: Very Strong when the skip shifts the reading frame and NMD is possible, Strong when it removes more than 10% of the protein, Moderate otherwise (see [ACMG criteria](acmg-criteria.md)).
 - **Missense.** PP3 tops out at Strong (+4) and PM2 adds +1, so computational evidence plus rarity reaches +5, still a VUS. A missense variant reaches Likely Pathogenic only with another criterion. In this run that can only be PM1 (+2), because PS1 and PM5 are left out and case-level and functional evidence (PS2, PS3, PS4) are not available to a VCF-only tool. Missense sensitivity is therefore low by construction here, not a measure of REVEL alone.
-- **Splice sites and in-frame indels.** Splice-site sensitivity is 0.489 because only canonical-position variants earn PVS1 here. A splice-region variant outside those positions needs a SpliceAI score above 0.8, which this run does not have. In-frame indels earn PM4 (+2) and PM2 (+1) at most, which stays below +6.
-- **Expert VUS.** Nine in ten expert VUS stay VUS. Of the 139 that VarTriage calls P/LP, 62 are missense variants that reached +6 through PM1 and PP3, and 77 are frameshift, nonsense or canonical splice-site variants (33 and 44) where PVS1 applied but the expert panel did not reach a pathogenic classification.
+- **Splice sites and in-frame indels.** Splice-site sensitivity is 0.293. A canonical variant rated Strong (+4) or Moderate (+2) reaches at most +5 with PM2, which is a VUS, so only the frameshifting skips reach Likely Pathogenic. Most of the canonical variants held at VUS skip a small in-frame exon. A splice-region variant outside the canonical positions needs a SpliceAI score above 0.8, which this run does not have. In-frame indels earn PM4 (+2) and PM2 (+1) at most, which stays below +6.
+- **Expert VUS.** Nine in ten expert VUS stay VUS. Of the 111 that VarTriage calls P/LP, 62 are missense variants that reached +6 through PM1 and PP3, and 49 are frameshift, nonsense or canonical splice-site variants (33 and 16) where PVS1 applied but the expert panel did not reach a pathogenic classification.
 - **Benign side.** Specificity is high because few P/LP calls land on expert B/LB variants. Benign recall is low for most strata because a variant needs frequency (BA1, BS1, BS2) or computational benign evidence (BP4, BP7) to move below 0 points, and many expert B/LB variants are rare.
 
 These are agreement figures against ClinVar expert assertions on one truth set. They are not a clinical error rate.
@@ -75,15 +75,15 @@ Only variants that have a gnomAD record get a score. A rare pathogenic splice va
 
 | Metric | Without SpliceAI | With gnomAD SpliceAI | 95% CI | n |
 | --- | --- | --- | --- | --- |
-| PPV | 0.998 | 0.998 | [0.997, 0.999] | 7,285 |
-| PPV counting P/LP calls on expert VUS as unsupported | 0.979 | 0.978 | [0.974, 0.981] | 7,438 |
-| Pathogenic sensitivity | 0.570 | 0.580 | [0.571, 0.588] | 12,545 |
-| Specificity | 0.995 | 0.996 | [0.993, 0.998] | 2,943 |
-| NPV | 0.293 | 0.357 | [0.347, 0.368] | 8,203 |
-| Cohen's $\kappa$, 3 tiers | 0.392 | 0.437 | n/a | 22,113 |
-| Cohen's $\kappa$, 5 tiers | 0.121 | 0.130 | n/a | 22,113 |
+| PPV | 0.999 | 0.999 | [0.998, 0.999] | 6,992 |
+| PPV counting P/LP calls on expert VUS as unsupported | 0.983 | 0.981 | [0.977, 0.984] | 7,119 |
+| Pathogenic sensitivity | 0.549 | 0.557 | [0.548, 0.565] | 12,545 |
+| Specificity | 0.996 | 0.997 | [0.994, 0.998] | 2,941 |
+| NPV | 0.283 | 0.345 | [0.335, 0.355] | 8,494 |
+| Cohen's $\kappa$, 3 tiers | 0.381 | 0.424 | n/a | 22,113 |
+| Cohen's $\kappa$, 5 tiers | 0.120 | 0.126 | n/a | 22,113 |
 
-True positives rise from 7,147 to 7,273 and false positives stay at 12. Splice-site sensitivity goes from 0.489 to 0.581 [0.555, 0.607], because splice-region variants outside the canonical positions can now reach PVS1 through a SpliceAI score above 0.8, and 58 expert VUS splice-site variants are called P/LP (44 without SpliceAI). Synonymous benign recall goes from 0.388 to 0.568, because BP7 needs a SpliceAI score showing no splice impact and now has one. The other strata do not change. Expert VUS called P/LP go from 139 to 153.
+True positives rise from 6,881 to 6,983 and false positives stay at 9. Splice-site sensitivity goes from 0.293 to 0.368 [0.343, 0.394], because splice-region variants outside the canonical positions can now reach PVS1 through a SpliceAI score above 0.8, and 32 expert VUS splice-site variants are called P/LP (16 without SpliceAI). Synonymous benign recall goes from 0.388 to 0.568, because BP7 needs a SpliceAI score showing no splice impact and now has one. The other strata do not change. Expert VUS called P/LP go from 111 to 127.
 
 ---
 
@@ -95,24 +95,24 @@ All metrics are computed with two-sided 95% Wilson score confidence intervals:
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
-| Positive Predictive Value (PPV) | **0.998** | [0.997, 0.999] | 7,159 |
-| Specificity | **0.995** | [0.991, 0.997] | 2,251 |
-| Pathogenic Sensitivity | **0.570** | [0.561, 0.578] | 12,545 |
-| Negative Predictive Value (NPV) | **0.293** | [0.283, 0.304] | 7,637 |
+| Positive Predictive Value (PPV) | **0.999** | [0.998, 0.999] | 6,890 |
+| Specificity | **0.996** | [0.992, 0.998] | 2,249 |
+| Pathogenic Sensitivity | **0.549** | [0.540, 0.557] | 12,545 |
+| Negative Predictive Value (NPV) | **0.283** | [0.274, 0.293] | 7,904 |
 | Cohen's $\kappa$ (unweighted, 5-tier) | **0.054** | n/a* | 18,166 |
 
 *\* $\kappa$ is an inter-rater agreement coefficient rather than a binomial proportion; Wilson score confidence intervals do not apply.*
 
-PPV and specificity are computed over resolved calls only: the 8,740 VUS calls (5,370 on pathogenic truth, 3,370 on benign truth) are in neither denominator. Read them together with the sensitivity of 0.570 and a benign recall of 39.8% (2,239 of 5,621 benign truth variants called Benign or Likely Benign). These figures come from a run that starts with an empty gnomAD cache, which `scripts/reproduce_benchmark.py` does by default. The counts are the same as the binary counts of the eRepo benchmark above, whose pathogenic and benign variants are this truth set, and that benchmark gave identical counts in two runs. The gnomAD exomes release has no chrM file, so the 127 mitochondrial truth variants carry no population frequency in this run.
+PPV and specificity are computed over resolved calls only: the 9,008 VUS calls (5,636 on pathogenic truth, 3,372 on benign truth) are in neither denominator. Read them together with the sensitivity of 0.549 and a benign recall of 39.9% (2,240 of 5,621 benign truth variants called Benign or Likely Benign). These figures come from a run that starts with an empty gnomAD cache, which `scripts/reproduce_benchmark.py` does by default. The counts are the same as the binary counts of the eRepo benchmark above, whose pathogenic and benign variants are this truth set, and that benchmark gave identical counts in two runs. The gnomAD exomes release has no chrM file, so the 127 mitochondrial truth variants carry no population frequency in this run.
 
 ### Confusion Matrix & Classification Breakdown
 
 | VarTriage \ Truth | Pathogenic | Benign | Total Calls |
 | --- | --- | --- | --- |
-| **Pathogenic** | 11 | 0 | 11 |
-| **Likely Pathogenic** | 7,136 | 12 | 7,148 |
-| **VUS (Held)** | 5,370 | 3,370 | 8,740 |
-| **Likely Benign** | 28 | 866 | 894 |
+| **Pathogenic** | 9 | 0 | 9 |
+| **Likely Pathogenic** | 6,872 | 9 | 6,881 |
+| **VUS (Held)** | 5,636 | 3,372 | 9,008 |
+| **Likely Benign** | 28 | 867 | 895 |
 | **Benign** | 0 | 1,373 | 1,373 |
 | **Total Truth** | 12,545 | 5,621 | 18,166 |
 
@@ -120,33 +120,33 @@ PPV and specificity are computed over resolved calls only: the 8,740 VUS calls (
 
 For a triage pre-filter, variants fall into three operational categories: **actionable pathogenic** (Pathogenic / Likely Pathogenic), **indeterminate / held** (VUS), and **benign** (Benign / Likely Benign). The benchmark harness reports metrics based on explicit definitions of true and false calls:
 
-- **Positive Predictive Value (PPV = 0.998, $n = 7,159$)**:
-  $$\text{PPV} = \frac{\text{TP}}{\text{TP} + \text{FP}} = \frac{11 + 7,136}{(11 + 7,136) + (0 + 12)} = \frac{7,147}{7,159} = 0.9983$$
-  Of all variants classified as Pathogenic or Likely Pathogenic, 99.83% are expert-curated pathogenic variants (12 false positives).
+- **Positive Predictive Value (PPV = 0.999, $n = 6,890$)**:
+  $$\text{PPV} = \frac{\text{TP}}{\text{TP} + \text{FP}} = \frac{9 + 6,872}{(9 + 6,872) + (0 + 9)} = \frac{6,881}{6,890} = 0.9987$$
+  Of all variants classified as Pathogenic or Likely Pathogenic, 99.87% are expert-curated pathogenic variants (9 false positives).
 
-- **Specificity (0.995, $n = 2,251$)**:
-  $$\text{Specificity} = \frac{\text{TN}}{\text{TN} + \text{FP}} = \frac{866 + 1,373}{(866 + 1,373) + 12} = \frac{2,239}{2,251} = 0.9947$$
-  Evaluated across all definitive benign classifications ($B / LB$) plus false-positive pathogenic classifications ($FP = 12$).
+- **Specificity (0.996, $n = 2,249$)**:
+  $$\text{Specificity} = \frac{\text{TN}}{\text{TN} + \text{FP}} = \frac{867 + 1,373}{(867 + 1,373) + 9} = \frac{2,240}{2,249} = 0.9960$$
+  Evaluated across all definitive benign classifications ($B / LB$) plus false-positive pathogenic classifications ($FP = 9$).
 
-- **Pathogenic Sensitivity (0.570, $n = 12,545$)**:
-  $$\text{Sensitivity} = \frac{\text{TP}}{\text{Total Positive Truth}} = \frac{7,147}{12,545} = 0.5697$$
-  Here, non-detected pathogenic variants ($FN = 5,398$) consist of $5,370$ variants held at VUS and $28$ variants classified as Likely Benign.
+- **Pathogenic Sensitivity (0.549, $n = 12,545$)**:
+  $$\text{Sensitivity} = \frac{\text{TP}}{\text{Total Positive Truth}} = \frac{6,881}{12,545} = 0.5485$$
+  Here, non-detected pathogenic variants ($FN = 5,664$) consist of $5,636$ variants held at VUS and $28$ variants classified as Likely Benign.
 
-- **Negative Predictive Value (Harness $\text{NPV} = 0.293, n = 7,637$ vs. Resolved Benign $\text{PV} = 0.988, n = 2,267$)**:
+- **Negative Predictive Value (Harness $\text{NPV} = 0.283, n = 7,904$ vs. Resolved Benign $\text{PV} = 0.988, n = 2,268$)**:
   In the automated benchmark runner, negative predictive value is defined conservatively as:
-  $$\text{NPV}_{\text{harness}} = \frac{\text{TN}}{\text{TN} + \text{FN}} = \frac{2,239}{2,239 + 5,398} = \frac{2,239}{7,637} = 0.2932$$
-  Because the automated test harness includes all uncalled pathogenic variants held at VUS ($5,370$) in the false-negative pool ($FN = 5,398$), the harness NPV ($29.3\%$) reflects sensitivity holding rather than misclassification.
+  $$\text{NPV}_{\text{harness}} = \frac{\text{TN}}{\text{TN} + \text{FN}} = \frac{2,240}{2,240 + 5,664} = \frac{2,240}{7,904} = 0.2834$$
+  Because the automated test harness includes all uncalled pathogenic variants held at VUS ($5,636$) in the false-negative pool ($FN = 5,664$), the harness NPV ($28.3\%$) reflects sensitivity holding rather than misclassification.
 
-  When evaluated on **resolved benign calls** (Benign and Likely Benign, $n = 2,267$ total calls):
-  $$\text{Benign Predictive Value} = \frac{\text{TN}}{\text{TN} + \text{Directional FN}} = \frac{2,239}{2,239 + 28} = \frac{2,239}{2,267} = 0.9876 \; (98.8\%)$$
-  Only $28$ pathogenic truth variants ($0.22\%$ of positive truth) received a Likely Benign classification (zero received Benign), while $2,239$ were concordant benign.
+  When evaluated on **resolved benign calls** (Benign and Likely Benign, $n = 2,268$ total calls):
+  $$\text{Benign Predictive Value} = \frac{\text{TN}}{\text{TN} + \text{Directional FN}} = \frac{2,240}{2,240 + 28} = \frac{2,240}{2,268} = 0.9877 \; (98.8\%)$$
+  Only $28$ pathogenic truth variants ($0.22\%$ of positive truth) received a Likely Benign classification (zero received Benign), while $2,240$ were concordant benign.
 
 ### Clinical Takeaways
 
-1. **Low false discovery rate (0.17%)**: Across 7,159 total pathogenic calls (Pathogenic and Likely Pathogenic), 12 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.83\%$, so the false discovery rate is $1 - \text{PPV} = 0.17\%$). This is agreement with ClinVar assertions, not a clinical error rate. The false-positive rate among resolved benign calls is $12 / 2{,}251 = 0.53\%$ (specificity 99.5%, below).
-2. **High Specificity (99.5%)**: Of the resolved benign calls, 2,239 out of 2,251 were concordant ($\text{Specificity} = 99.47\%$), reflecting the population frequency ceilings (BA1/BS1) and the calibrated computational benign rules.
-3. **Computational Triage Ceiling (57.0% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS follows from the point arithmetic. It is not a clinical validation. Over 99.4% of truth-positive non-calls (5,370 of 5,398) were held at VUS rather than misclassified as benign.
-4. **Understanding Cohen's $\kappa$ = 0.054 in Genome-Wide Truth Sets**: Unweighted Cohen's $\kappa$ measures chance-corrected categorical agreement across all 5 discrete ACMG tiers. In the Stage 3 cohort ($n = 18,166$), the truth set is composed exclusively of definitive ClinVar assertions (Pathogenic and Benign), with zero truth variants labeled VUS. Because VarTriage operates as a research-use computational pre-filter that intentionally holds unverified missense and non-coding variants at VUS ($8,740$ total VUS calls: $5,370$ on positive truth, $3,370$ on negative truth), unweighted $\kappa$ penalizes every single VUS hold as a complete disagreement. Compared to the eRepo benchmark ($\kappa = 0.121$ on five tiers, 0.392 on three, where expert VUS are part of the truth set), the full-genome truth set spans a broader spectrum of uncurated and non-coding variants, naturally expanding the VUS holding pool. As shown by the $99.8\%$ PPV and $99.5\%$ Specificity, directional misclassifications remain near zero ($0.17\%$ FP and $0.22\%$ directional FN).
+1. **Low false discovery rate (0.13%)**: Across 6,890 total pathogenic calls (Pathogenic and Likely Pathogenic), 9 were expert-curated Benign or Likely Benign in this truth set ($\text{PPV} = 99.87\%$, so the false discovery rate is $1 - \text{PPV} = 0.13\%$). This is agreement with ClinVar assertions, not a clinical error rate. The false-positive rate among resolved benign calls is $9 / 2{,}249 = 0.40\%$ (specificity 99.6%, below).
+2. **High Specificity (99.6%)**: Of the resolved benign calls, 2,240 out of 2,249 were concordant ($\text{Specificity} = 99.60\%$), reflecting the population frequency ceilings (BA1/BS1) and the calibrated computational benign rules.
+3. **Computational Triage Ceiling (54.9% Overall Sensitivity)**: Consistent with the ClinGen SVI Bayesian point framework, unobserved missense variants lacking case-level segregation (PS2/PS4), experimental functional assays (PS3), or established protein recurrence (PS1/PM5) earn a maximum of $+5$ points (PP3 Moderate/Strong $+2$ to $+4$ plus PM2 Supporting $+1$). Because $+5$ points remains below the $+6$ points required for Likely Pathogenic, holding unverified missense at VUS follows from the point arithmetic. It is not a clinical validation. Over 99.5% of truth-positive non-calls (5,636 of 5,664) were held at VUS rather than misclassified as benign.
+4. **Understanding Cohen's $\kappa$ = 0.054 in Genome-Wide Truth Sets**: Unweighted Cohen's $\kappa$ measures chance-corrected categorical agreement across all 5 discrete ACMG tiers. In the Stage 3 cohort ($n = 18,166$), the truth set is composed exclusively of definitive ClinVar assertions (Pathogenic and Benign), with zero truth variants labeled VUS. Because VarTriage operates as a research-use computational pre-filter that intentionally holds unverified missense and non-coding variants at VUS ($9,008$ total VUS calls: $5,636$ on positive truth, $3,372$ on negative truth), unweighted $\kappa$ penalizes every single VUS hold as a complete disagreement. Compared to the eRepo benchmark ($\kappa = 0.120$ on five tiers, 0.381 on three, where expert VUS are part of the truth set), the full-genome truth set spans a broader spectrum of uncurated and non-coding variants, naturally expanding the VUS holding pool. As shown by the $99.9\%$ PPV and $99.6\%$ Specificity, directional misclassifications remain near zero ($0.13\%$ FP and $0.22\%$ directional FN).
 
 ---
 
@@ -154,7 +154,7 @@ For a triage pre-filter, variants fall into three operational categories: **acti
 
 ### v1.5.0 Full-Genome and eRepo Runs (before canonical splice-site PVS1)
 
-Same truth sets and pinned inputs as the current runs above. In v1.5.0 every splice-site variant needed a SpliceAI score above 0.8 for PVS1, and these runs have no SpliceAI source, so no splice-site variant reached P/LP. The canonical splice-site PVS1 change gives the current figures. The Stage 3 counts and the eRepo binary counts were identical, and two eRepo runs from an empty gnomAD cache gave identical results.
+Same truth sets and pinned inputs as the current runs above. In v1.5.0 every splice-site variant needed a SpliceAI score above 0.8 for PVS1, and these runs have no SpliceAI source, so no splice-site variant reached P/LP. PVS1 for canonical splice-site variants, rated by exon skipping, gives the current figures. The Stage 3 counts and the eRepo binary counts were identical, and two eRepo runs from an empty gnomAD cache gave identical results.
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |

@@ -74,7 +74,7 @@ pipeline = Pipeline(config)
 pipeline.run()
 ```
 
-The output is a JSON file at `candidates.json` with variants ranked by composite pathogenicity score and classified using the ClinGen SVI Bayesian point framework. VarTriage is a research-use computational triage pre-filter: high-confidence pathogenic variants (such as loss-of-function variants in curated haploinsufficient genes) are identified with high PPV (0.998 in the expert-panel benchmark), while variants lacking orthogonal functional or case-level evidence are retained at VUS for expert review.
+The output is a JSON file at `candidates.json` with variants ranked by composite pathogenicity score and classified using the ClinGen SVI Bayesian point framework. VarTriage is a research-use computational triage pre-filter: high-confidence pathogenic variants (such as loss-of-function variants in curated haploinsufficient genes) are identified with high PPV (0.999 in the expert-panel benchmark), while variants lacking orthogonal functional or case-level evidence are retained at VUS for expert review.
 
 ## Caching
 
