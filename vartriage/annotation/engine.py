@@ -697,6 +697,7 @@ class AnnotationEngine:
                 logger.info("No gene annotation path, skipping CodonResolver")
                 return None
 
+            from vartriage._internal.text_files import open_text
             from vartriage.annotation.codon_resolver import CodonResolver
             from vartriage.annotation.transcript_index import TranscriptCDSIndex
 
@@ -704,7 +705,7 @@ class AnnotationEngine:
             transcript_index = TranscriptCDSIndex()
             gtf_path = self._config.gene_annotation_path
 
-            with open(gtf_path, encoding="utf-8") as fh:
+            with open_text(gtf_path) as fh:
                 for line in fh:
                     if line.startswith("#"):
                         continue

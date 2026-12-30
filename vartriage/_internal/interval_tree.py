@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import bisect
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vartriage._internal.cache import try_load_cache, try_write_cache
+from vartriage._internal.text_files import open_text
 from vartriage.io.exceptions import ReferenceFileError
 
 if TYPE_CHECKING:
@@ -283,9 +283,7 @@ class SortedArrayIntervalIndex:
 
     def _parse_gtf(self, path: Path) -> None:
         """Parse GTF/GFF file and populate internal indices."""
-        open_func = _get_open_func(path)
-
-        with open_func(path, "rt") as fh:
+        with open_text(path) as fh:
             for line_num, line in enumerate(fh, start=1):
                 line = line.strip()
                 if not line or line.startswith("#"):
@@ -664,23 +662,3 @@ def _parse_gff3_attributes(attr_string: str) -> dict[str, str]:
         key, _, value = item.partition("=")
         attributes[key.strip()] = value.strip().strip('"')
     return attributes
-
-
-def _get_open_func(path: Path) -> Callable[..., Any]:
-    """Return the appropriate file opener based on file extension.
-
-    Parameters
-    ----------
-    path : Path
-        File path to check.
-
-    Returns
-    -------
-    Callable[..., Any]
-        Either gzip.open for .gz files or builtins.open for plain text.
-    """
-    if path.suffix == ".gz" or str(path).endswith(".gz"):
-        import gzip
-
-        return gzip.open
-    return open

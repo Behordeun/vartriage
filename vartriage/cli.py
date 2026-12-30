@@ -54,7 +54,7 @@ def _add_reference_arguments(parser: argparse.ArgumentParser) -> None:
         type=Path,
         default=None,
         help=(
-            "Path to GTF/GFF gene annotation reference file. "
+            "Path to GTF/GFF gene annotation reference file, plain or gzipped. "
             "Required together with --gnomad for annotation."
         ),
     )
