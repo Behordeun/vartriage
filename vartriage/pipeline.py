@@ -35,6 +35,7 @@ from vartriage.prioritization.engine import PrioritizationEngine
 from vartriage.reporting.generator import ReportGenerator
 
 if TYPE_CHECKING:
+    from vartriage.filter.inheritance_filter import InheritanceFilter
     from vartriage.knowledge.annotator import GeneKnowledgeAnnotator  # noqa: F401
 
 logger = logging.getLogger(__name__)
@@ -801,25 +802,38 @@ class Pipeline:
         """Build the filtered and annotated variant stream."""
         stream: Iterator[Variant] = iter(parser)
 
+        # Compound het groups variants by gene, so it needs the annotation
+        # before inheritance filtering and returns annotated variants.
+        if self._is_compound_het_active() and annotation_engine is not None:
+            return self._compound_het_stream(
+                stream, parser, sample_names, quality_filter, annotation_engine
+            )
+
         # Sample extraction or inheritance (mutually exclusive)
         if self._config.inheritance is not None:
             stream = self._apply_inheritance_filter(stream, parser, sample_names)
         elif self._config.sample is not None:
             stream = self._apply_sample_extraction(stream, parser, sample_names)
 
-        # Region filter (optional, runs before quality filter)
-        if self._config.region_filter is not None:
-            from vartriage.filter.region_filter import RegionFilter
-
-            region_filter = RegionFilter(self._config.region_filter)
-            stream = region_filter.apply(stream)
-
-        filtered = quality_filter.apply(stream)
+        filtered = quality_filter.apply(self._apply_region_filter(stream))
         if annotation_engine is not None:
             return annotation_engine.annotate(filtered)
         if api_annotation_engine is not None:
             return api_annotation_engine.annotate(filtered)  # type: ignore[attr-defined,no-any-return]
         return self._passthrough_annotation(filtered)
+
+    def _apply_region_filter(self, stream: Iterator[Variant]) -> Iterator[Variant]:
+        """Apply the optional region filter, which runs before quality filtering."""
+        if self._config.region_filter is None:
+            return stream
+        from vartriage.filter.region_filter import RegionFilter
+
+        return RegionFilter(self._config.region_filter).apply(stream)
+
+    def _is_compound_het_active(self) -> bool:
+        """True when the inheritance config asks for compound heterozygotes."""
+        inheritance = self._config.inheritance
+        return inheritance is not None and "compound_het" in inheritance.patterns
 
     def _resolve_sample_names(
         self,
@@ -844,42 +858,45 @@ class Pipeline:
         sample_names: list[str] | None,
     ) -> Iterator[Variant]:
         """Apply trio inheritance filtering to the variant stream."""
+        return self._build_inheritance_filter(parser, sample_names).apply(stream)
+
+    def _build_inheritance_filter(
+        self,
+        parser: VCFParser | Iterator[Variant],
+        sample_names: list[str] | None,
+    ) -> InheritanceFilter:
+        """Construct the trio inheritance filter for the configured samples."""
         from vartriage.filter.inheritance_filter import InheritanceFilter
 
         names = self._resolve_sample_names(parser, sample_names)
-        inheritance_filter = InheritanceFilter(
+        return InheritanceFilter(
             self._config.inheritance,  # type: ignore[arg-type]
             names,
         )
-        compound_het_active = (
-            "compound_het" in self._config.inheritance.patterns  # type: ignore[union-attr]
-        )
 
-        if compound_het_active and self._config.annotation is not None:
-            return self._apply_compound_het_path(stream, inheritance_filter)
-
-        return inheritance_filter.apply(stream)
-
-    def _apply_compound_het_path(
+    def _compound_het_stream(
         self,
         stream: Iterator[Variant],
-        inheritance_filter: object,
-    ) -> Iterator[Variant]:
-        """Handle compound het: annotate first, then filter, then re-attach."""
-        from vartriage.annotation.engine import AnnotationEngine
+        parser: VCFParser | Iterator[Variant],
+        sample_names: list[str] | None,
+        quality_filter: QualityFilter,
+        annotation_engine: AnnotationEngine,
+    ) -> Iterator[AnnotatedVariant]:
+        """Annotate, filter by inheritance with gene grouping, keep annotations.
 
-        annotation_engine = AnnotationEngine(self._config.annotation)  # type: ignore[arg-type]
-        quality_filter = QualityFilter(self._config.quality_filter)
-        filtered = quality_filter.apply(stream)
-        annotated_iter = annotation_engine.annotate(filtered)
-
-        annotated_list = list(annotated_iter)
-        variants_with_genes = list(self._variants_with_gene_info(iter(annotated_list)))
-        inherited_variants = list(
-            inheritance_filter.apply(iter(variants_with_genes))  # type: ignore[attr-defined]
+        Uses the pipeline's own annotation engine, so the same frequency
+        source (including remote gnomAD) annotates every variant, and the
+        stream is annotated once. The inheritance filter needs the gene of
+        each variant to pair compound heterozygotes, which only annotation
+        supplies, so it runs after annotation here.
+        """
+        inheritance_filter = self._build_inheritance_filter(parser, sample_names)
+        filtered = quality_filter.apply(self._apply_region_filter(stream))
+        annotated = list(annotation_engine.annotate(filtered))
+        inherited = list(
+            inheritance_filter.apply(self._variants_with_gene_info(iter(annotated)))
         )
-        reattached = self._reattach_annotations(inherited_variants, annotated_list)
-        return iter(reattached)  # type: ignore[arg-type]
+        return iter(self._reattach_annotations(inherited, annotated))
 
     def _apply_sample_extraction(
         self,
@@ -1017,20 +1034,9 @@ class Pipeline:
             key = (v.chrom, v.pos, v.ref, v.alt)
             original = ann_lookup.get(key)
             if original is not None:
-                # Preserve original annotation, attach inheritance
-                # info by replacing the variant's info dict
-                results.append(
-                    AnnotatedVariant(
-                        variant=v,
-                        consequence=original.consequence,
-                        allele_frequency=original.allele_frequency,
-                        clinvar_assertion=original.clinvar_assertion,
-                        frequency_unknown=original.frequency_unknown,
-                        clinvar_unknown=original.clinvar_unknown,
-                        gene_name=original.gene_name,
-                        frequency_state=original.frequency_state,
-                    )
-                )
+                # Keep every annotation field and swap in the variant that
+                # carries the inheritance pattern in its info dict.
+                results.append(replace(original, variant=v))
             else:
                 results.append(
                     AnnotatedVariant(
