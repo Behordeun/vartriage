@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from vartriage._internal.text_files import open_text
 from vartriage.structural.models import (
     AnnotatedSV,
     GeneOverlap,
@@ -344,7 +345,7 @@ class SVAnnotator:
         gene_exon_counts: dict[str, int] = {}
         gene_records: dict[str, tuple[str, int, int, str]] = {}
 
-        with open(gtf_path) as fh:
+        with open_text(gtf_path) as fh:
             for line in fh:
                 if line.startswith("#"):
                     continue

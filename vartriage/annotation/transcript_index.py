@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
+from vartriage._internal.text_files import open_text
+
 logger = logging.getLogger(__name__)
 
 
@@ -462,7 +464,7 @@ class TranscriptCDSIndex:
         is skipped rather than aborting the build.
         """
         index = cls()
-        with open(gtf_path, encoding="utf-8") as handle:
+        with open_text(gtf_path) as handle:
             for line in handle:
                 if line.startswith("#"):
                     continue

@@ -26,7 +26,7 @@ Paths to reference data and batch size for the annotation engine.
 
 | Field | Type | Default | Valid range / notes |
 | ------- | ------- | ------- | ------- |
-| `gene_annotation_path` | `Path` | required | GTF or GFF file |
+| `gene_annotation_path` | `Path` | required | GTF or GFF file, plain or gzip-compressed |
 | `gnomad_path` | `Optional[Path]` | `None` | gnomAD TSV or tabix VCF (.vcf.bgz/.vcf.gz). Optional; omit it when frequencies come from remote tabix |
 | `clinvar_path` | `Optional[Path]` | `None` | ClinVar TSV, or None to skip |
 | `reference_fasta_path` | `Optional[Path]` | `None` | Indexed FASTA (.fa + .fai) for codon-level consequence calling |
