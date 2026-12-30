@@ -8,13 +8,13 @@
       "value": 0.9983,
       "ci_low": 0.9971,
       "ci_high": 0.999,
-      "n": 7139,
+      "n": 7159,
       "underpowered": false
     },
     "sensitivity": {
-      "value": 0.5681,
-      "ci_low": 0.5594,
-      "ci_high": 0.5768,
+      "value": 0.5697,
+      "ci_low": 0.561,
+      "ci_high": 0.5784,
       "n": 12545,
       "underpowered": false
     },
@@ -26,20 +26,20 @@
       "underpowered": false
     },
     "npv": {
-      "value": 0.2924,
-      "ci_low": 0.2823,
-      "ci_high": 0.3027,
-      "n": 7657,
+      "value": 0.2932,
+      "ci_low": 0.2831,
+      "ci_high": 0.3035,
+      "n": 7637,
       "underpowered": false
     }
   },
   "cohen_kappa": 0.0537,
   "counts": {
-    "tp": 7127,
+    "tp": 7147,
     "fp": 12,
     "tn": 2239,
-    "fn": 5418,
-    "vus_on_positive": 5390,
+    "fn": 5398,
+    "vus_on_positive": 5370,
     "vus_on_negative": 3370
   },
   "confusion": {
@@ -51,14 +51,14 @@
       "Benign": 0
     },
     "Likely_Pathogenic": {
-      "Pathogenic": 7116,
+      "Pathogenic": 7136,
       "Likely_Pathogenic": 0,
       "VUS": 0,
       "Likely_Benign": 0,
       "Benign": 12
     },
     "VUS": {
-      "Pathogenic": 5390,
+      "Pathogenic": 5370,
       "Likely_Pathogenic": 0,
       "VUS": 0,
       "Likely_Benign": 0,

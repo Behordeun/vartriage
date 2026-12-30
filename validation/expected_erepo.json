@@ -8,13 +8,13 @@
       "value": 0.9983,
       "ci_low": 0.9971,
       "ci_high": 0.999,
-      "n": 7139,
+      "n": 7159,
       "underpowered": false
     },
     "sensitivity": {
-      "value": 0.5681,
-      "ci_low": 0.5594,
-      "ci_high": 0.5768,
+      "value": 0.5697,
+      "ci_low": 0.561,
+      "ci_high": 0.5784,
       "n": 12545,
       "underpowered": false
     },
@@ -26,20 +26,20 @@
       "underpowered": false
     },
     "npv": {
-      "value": 0.2924,
-      "ci_low": 0.2823,
-      "ci_high": 0.3027,
-      "n": 7657,
+      "value": 0.2932,
+      "ci_low": 0.2831,
+      "ci_high": 0.3035,
+      "n": 7637,
       "underpowered": false
     }
   },
-  "cohen_kappa": 0.1205,
+  "cohen_kappa": 0.1207,
   "counts": {
-    "tp": 7127,
+    "tp": 7147,
     "fp": 12,
     "tn": 2239,
-    "fn": 5418,
-    "vus_on_positive": 5390,
+    "fn": 5398,
+    "vus_on_positive": 5370,
     "vus_on_negative": 3370
   },
   "confusion": {
@@ -51,16 +51,16 @@
       "Benign": 0
     },
     "Likely_Pathogenic": {
-      "Pathogenic": 7116,
+      "Pathogenic": 7136,
       "Likely_Pathogenic": 0,
-      "VUS": 132,
+      "VUS": 133,
       "Likely_Benign": 0,
       "Benign": 12
     },
     "VUS": {
-      "Pathogenic": 5390,
+      "Pathogenic": 5370,
       "Likely_Pathogenic": 0,
-      "VUS": 3526,
+      "VUS": 3525,
       "Likely_Benign": 0,
       "Benign": 3370
     },
@@ -81,16 +81,16 @@
   },
   "vus_tier": {
     "expert_vus_matched": 3947,
-    "called_p_lp": 138,
-    "called_vus": 3526,
+    "called_p_lp": 139,
+    "called_vus": 3525,
     "called_b_lb": 283,
     "ppv_counting_vus_as_unsupported": {
-      "value": 0.9794,
-      "ci_low": 0.9759,
-      "ci_high": 0.9824,
-      "n": 7277
+      "value": 0.9793,
+      "ci_low": 0.9758,
+      "ci_high": 0.9823,
+      "n": 7298
     },
-    "cohen_kappa_3tier": 0.3911
+    "cohen_kappa_3tier": 0.392
   },
   "by_consequence": {
     "Frameshift": {
@@ -204,9 +204,9 @@
     "Splice_Site": {
       "expert_p_lp": 1361,
       "sensitivity": {
-        "value": 0.4739,
-        "ci_low": 0.4475,
-        "ci_high": 0.5005,
+        "value": 0.4886,
+        "ci_low": 0.4621,
+        "ci_high": 0.5152,
         "n": 1361
       },
       "expert_b_lb": 97,
@@ -217,7 +217,7 @@
         "n": 97
       },
       "expert_vus": 236,
-      "vus_called_p_lp": 43
+      "vus_called_p_lp": 44
     },
     "Stop_Loss": {
       "expert_p_lp": 0,

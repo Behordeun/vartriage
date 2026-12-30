@@ -5,16 +5,16 @@
   "unmatched_truth": 0,
   "metrics": {
     "ppv": {
-      "value": 0.9983,
+      "value": 0.9984,
       "ci_low": 0.9971,
       "ci_high": 0.9991,
-      "n": 7269,
+      "n": 7285,
       "underpowered": false
     },
     "sensitivity": {
-      "value": 0.5785,
-      "ci_low": 0.5698,
-      "ci_high": 0.5871,
+      "value": 0.5798,
+      "ci_low": 0.5711,
+      "ci_high": 0.5884,
       "n": 12545,
       "underpowered": false
     },
@@ -26,41 +26,41 @@
       "underpowered": false
     },
     "npv": {
-      "value": 0.3566,
-      "ci_low": 0.3463,
-      "ci_high": 0.367,
-      "n": 8219,
+      "value": 0.3573,
+      "ci_low": 0.347,
+      "ci_high": 0.3677,
+      "n": 8203,
       "underpowered": false
     }
   },
-  "cohen_kappa": 0.1294,
+  "cohen_kappa": 0.1296,
   "counts": {
-    "tp": 7257,
+    "tp": 7273,
     "fp": 12,
     "tn": 2931,
-    "fn": 5288,
-    "vus_on_positive": 5256,
+    "fn": 5272,
+    "vus_on_positive": 5240,
     "vus_on_negative": 2678
   },
   "confusion": {
     "Pathogenic": {
-      "Pathogenic": 259,
+      "Pathogenic": 263,
       "Likely_Pathogenic": 0,
       "VUS": 34,
       "Likely_Benign": 0,
       "Benign": 2
     },
     "Likely_Pathogenic": {
-      "Pathogenic": 6998,
+      "Pathogenic": 7010,
       "Likely_Pathogenic": 0,
-      "VUS": 118,
+      "VUS": 119,
       "Likely_Benign": 0,
       "Benign": 10
     },
     "VUS": {
-      "Pathogenic": 5256,
+      "Pathogenic": 5240,
       "Likely_Pathogenic": 0,
-      "VUS": 3448,
+      "VUS": 3447,
       "Likely_Benign": 0,
       "Benign": 2678
     },
@@ -81,16 +81,16 @@
   },
   "vus_tier": {
     "expert_vus_matched": 3947,
-    "called_p_lp": 152,
-    "called_vus": 3448,
+    "called_p_lp": 153,
+    "called_vus": 3447,
     "called_b_lb": 347,
     "ppv_counting_vus_as_unsupported": {
-      "value": 0.9779,
-      "ci_low": 0.9743,
-      "ci_high": 0.981,
-      "n": 7421
+      "value": 0.9778,
+      "ci_low": 0.9742,
+      "ci_high": 0.9809,
+      "n": 7438
     },
-    "cohen_kappa_3tier": 0.436
+    "cohen_kappa_3tier": 0.4367
   },
   "by_consequence": {
     "Frameshift": {
@@ -204,9 +204,9 @@
     "Splice_Site": {
       "expert_p_lp": 1361,
       "sensitivity": {
-        "value": 0.5694,
-        "ci_low": 0.543,
-        "ci_high": 0.5955,
+        "value": 0.5812,
+        "ci_low": 0.5548,
+        "ci_high": 0.6071,
         "n": 1361
       },
       "expert_b_lb": 97,
@@ -217,7 +217,7 @@
         "n": 97
       },
       "expert_vus": 236,
-      "vus_called_p_lp": 57
+      "vus_called_p_lp": 58
     },
     "Stop_Loss": {
       "expert_p_lp": 0,
