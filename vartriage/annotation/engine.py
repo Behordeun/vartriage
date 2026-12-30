@@ -243,8 +243,9 @@ class AnnotationEngine:
         if self._population_lookup_failures:
             logger.warning(
                 "%d variants have no gnomAD population frequencies because the "
-                "remote lookup failed. PM2 is withheld for them and BA1/BS1 use "
-                "the global frequency; rerun to query them again.",
+                "remote lookup failed or the release has no file for their "
+                "chromosome. PM2 is withheld for them and BA1/BS1 use the global "
+                "frequency; rerun to query failed lookups again.",
                 self._population_lookup_failures,
             )
 

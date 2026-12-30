@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pysam
 
+from vartriage.mito.genetic_code import is_mitochondrial
 from vartriage.models.resolution import Resolution
 from vartriage.remote.cache import RemoteScoreCache
 from vartriage.remote.circuit_breaker import CircuitBreaker
@@ -142,12 +143,11 @@ class RemoteTabixGnomAD:
         self._frequency_lookup_failures = 0
         self._population_lookup_failures = 0
 
-        # (chrom, is_genomes) pairs. A chromosome file that opened once in this
-        # run is reachable, so a later failure on it is transient. One that
-        # never opened and failed with a non-timeout error is taken as absent
-        # from the release (gnomAD v4 has no chrM file) and is not retried.
-        self._opened_chroms: set[tuple[str, bool]] = set()
-        self._unavailable_chroms: set[tuple[str, bool]] = set()
+        # Read from the preset, not inferred from errors: an open that fails
+        # during an outage looks the same as one for a file that does not exist.
+        self._has_mitochondrial_file = _release_has_mitochondrial_file(
+            self._url_template
+        )
 
     def load(self, reference_path: Path) -> None:
         """No-op for protocol compatibility.
@@ -224,6 +224,19 @@ class RemoteTabixGnomAD:
         failed = set(
             self._run_with_deferred_retries(uncached_variants, run_pass, "frequency")
         )
+        if failed:
+            # Another caller sharing the cache may have completed these.
+            pending = list(failed)
+            scores = self._cache.get_batch(self._source_id, pending)
+            absent = self._cache.get_absent_batch(self._source_id, pending)
+            for variant, score, is_absent in zip(pending, scores, absent, strict=True):
+                if score is not None:
+                    remote_results[variant] = score
+                elif is_absent:
+                    confirmed_absent.add(variant)
+                else:
+                    continue
+                failed.discard(variant)
         self._frequency_lookup_failures += len(failed)
 
         # Phase 3: merge results and cache. Present variants cache their score;
@@ -241,7 +254,7 @@ class RemoteTabixGnomAD:
                 resolutions[idx] = Resolution.confirmed_absent()
             else:
                 resolutions[idx] = Resolution.lookup_failed(
-                    "Remote range query failed or timed out"
+                    self._failure_reason(variant)
                 )
 
         if cache_entries:
@@ -328,17 +341,24 @@ class RemoteTabixGnomAD:
                 list(dict.fromkeys(uncached)), run_pass, "population"
             )
         )
+        if failed:
+            # Another caller sharing the cache may have completed these.
+            pending = list(failed)
+            stored = self._cache.get_population_batch(
+                self._population_source_id, pending
+            )
+            for variant, af_map in zip(pending, stored, strict=True):
+                if af_map is not None:
+                    resolved[variant] = af_map
+                    failed.discard(variant)
         self._population_lookup_failures += len(failed)
 
         results: list[Resolution[_PopulationMap]] = []
         for variant in variants:
-            af_map = resolved.get(variant)
-            if af_map:
-                results.append(Resolution.found(af_map))
-            elif variant in failed or af_map is None:
-                results.append(
-                    Resolution.lookup_failed("Remote range query failed or timed out")
-                )
+            if variant in failed or variant not in resolved:
+                results.append(Resolution.lookup_failed(self._failure_reason(variant)))
+            elif resolved[variant]:
+                results.append(Resolution.found(resolved[variant]))
             else:
                 results.append(Resolution.confirmed_absent())
         return results
@@ -407,16 +427,22 @@ class RemoteTabixGnomAD:
         ``_fetch_records``, which back off for seconds. Deferred passes wait
         ``deferred_retry_delay`` seconds, long enough for the circuit breaker
         to allow a probe, and retry only the variants that failed. Variants
-        on a chromosome the release has no file for are not retried. Returns
-        the variants still failed after the last pass, each logged at WARNING
-        by count.
+        on a chromosome the release has no file for are not queried at all.
+        Returns the variants still unresolved, including those.
         """
-        pending = run_pass(variants) if variants else []
-        not_in_release: list[_VariantKey] = []
+        outside = [v for v in variants if self._is_outside_release(v[0])]
+        if outside:
+            logger.info(
+                "%d remote gnomAD %s lookups are for a chromosome the release has "
+                "no file for (%s) and are reported as lookup_failed",
+                len(outside),
+                kind,
+                ", ".join(sorted({v[0] for v in outside})),
+            )
+        queried = [v for v in variants if not self._is_outside_release(v[0])]
+        pending = run_pass(queried) if queried else []
         passes = self._config.deferred_retry_passes
         for attempt in range(1, passes + 1):
-            not_in_release.extend(v for v in pending if self._is_unavailable(v[0]))
-            pending = [v for v in pending if not self._is_unavailable(v[0])]
             if not pending:
                 break
             logger.warning(
@@ -429,15 +455,6 @@ class RemoteTabixGnomAD:
             )
             time.sleep(self._config.deferred_retry_delay)
             pending = run_pass(pending)
-        if not_in_release:
-            chroms = sorted({v[0] for v in not_in_release})
-            logger.warning(
-                "%d remote gnomAD %s lookups are on chromosomes with no file in "
-                "the release (%s) and are reported as lookup_failed",
-                len(not_in_release),
-                kind,
-                ", ".join(chroms),
-            )
         if pending:
             logger.warning(
                 "%d remote gnomAD %s lookups failed and are reported as "
@@ -445,7 +462,7 @@ class RemoteTabixGnomAD:
                 len(pending),
                 kind,
             )
-        return not_in_release + pending
+        return outside + pending
 
     def _breaker_blocks(self, count: int, kind: str) -> bool:
         """True, with a WARNING, when the open circuit breaker skips a pass."""
@@ -459,12 +476,15 @@ class RemoteTabixGnomAD:
         )
         return True
 
-    def _is_unavailable(self, chrom: str) -> bool:
-        """True when a file for ``chrom`` never opened in this run."""
-        return (chrom, False) in self._unavailable_chroms or (
-            chrom,
-            True,
-        ) in self._unavailable_chroms
+    def _is_outside_release(self, chrom: str) -> bool:
+        """True when the release publishes no file for ``chrom``."""
+        return not self._has_mitochondrial_file and is_mitochondrial(chrom)
+
+    def _failure_reason(self, variant: _VariantKey) -> str:
+        """Why a lookup for ``variant`` reports lookup_failed."""
+        if self._is_outside_release(variant[0]):
+            return f"The gnomAD release has no file for {variant[0]}"
+        return "Remote range query failed or timed out"
 
     def _query_range_populations(
         self,
@@ -527,28 +547,6 @@ class RemoteTabixGnomAD:
     def _population_source_id(self) -> str:
         """Cache id for per-population maps, versioned by the fields they hold."""
         return f"{self._source_id}|{_POPULATION_CACHE_VERSION}"
-
-    def uncached_variants(self, variants: list[_VariantKey]) -> list[_VariantKey]:
-        """Variants with no completed lookup in the cache, in input order.
-
-        A variant counts as looked up when the cache holds both its global
-        result (a frequency or a confirmed absence) and its population map
-        (possibly empty, for a confirmed absence). Failed lookups are never
-        cached, so this lists exactly the variants a run could not resolve.
-        Makes no network request.
-        """
-        if not variants:
-            return []
-        scores = self._cache.get_batch(self._source_id, variants)
-        absent = self._cache.get_absent_batch(self._source_id, variants)
-        maps = self._cache.get_population_batch(self._population_source_id, variants)
-        return [
-            variant
-            for variant, score, is_absent, af_map in zip(
-                variants, scores, absent, maps, strict=True
-            )
-            if (score is None and not is_absent) or af_map is None
-        ]
 
     @property
     def frequency_lookup_failures(self) -> int:
@@ -737,8 +735,6 @@ class RemoteTabixGnomAD:
             except (OSError, ValueError, pysam.utils.SamtoolsError) as exc:
                 if attempt == max_retries:
                     self._breaker.record_failure()
-                    if (chrom, is_genomes) not in self._opened_chroms:
-                        self._unavailable_chroms.add((chrom, is_genomes))
                     logger.warning(
                         "Remote gnomAD open exhausted retries for %s: %s",
                         chrom,
@@ -993,7 +989,6 @@ class RemoteTabixGnomAD:
             pool.shutdown(wait=False, cancel_futures=True)
 
         handles[chrom] = handle
-        self._opened_chroms.add((chrom, is_genomes))
         return handle
 
     def _detach_chrom_connection(
@@ -1048,6 +1043,16 @@ def _close_late_tabix_handle(
     handle = future.result()
     with contextlib.suppress(Exception):
         handle.close()
+
+
+def _release_has_mitochondrial_file(url_template: str) -> bool:
+    """False when the preset behind ``url_template`` has no chrM file.
+
+    A raw URL that matches no preset is assumed to have one, so its
+    mitochondrial variants are queried as before.
+    """
+    preset = get_preset(preset_name_for_url(url_template))
+    return preset is None or preset.has_mitochondrial_file
 
 
 def _parse_float(raw: str | None) -> float | None:

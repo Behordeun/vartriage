@@ -1169,8 +1169,7 @@ class TestPopulationLookupBatch:
         backend._network_fetches = 0
         backend._frequency_lookup_failures = 0
         backend._population_lookup_failures = 0
-        backend._opened_chroms = set()
-        backend._unavailable_chroms = set()
+        backend._has_mitochondrial_file = True
         backend._source_id = "gnomad-genomes-v4-grch38"
         backend._cache = RemoteScoreCache(
             db_path=tmp_path / "pop_cache.db", ttl_days=-1
@@ -1267,8 +1266,7 @@ class TestPopulationCacheTransientFailure:
         backend._network_fetches = 0
         backend._frequency_lookup_failures = 0
         backend._population_lookup_failures = 0
-        backend._opened_chroms = set()
-        backend._unavailable_chroms = set()
+        backend._has_mitochondrial_file = True
         backend._source_id = "gnomad-genomes-v4-grch38"
         backend._cache = RemoteScoreCache(
             db_path=tmp_path / "pop_cache.db", ttl_days=-1

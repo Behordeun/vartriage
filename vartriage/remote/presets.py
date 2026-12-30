@@ -36,6 +36,10 @@ class PresetEntry:
         Alternative preset name to use when deriving the cache source ID,
         allowing composite presets to share cached queries with single-source
         presets that query the same underlying VCF.
+    has_mitochondrial_file : bool, optional
+        False when the release publishes no per-chromosome file for the
+        mitochondrial genome. Lookups for mitochondrial variants then report
+        lookup_failed without a network request.
     """
 
     name: str
@@ -45,6 +49,7 @@ class PresetEntry:
     description: str
     genomes_url: str | None = None
     cache_source_name: str | None = None
+    has_mitochondrial_file: bool = True
 
 
 _PRESET_REGISTRY: tuple[PresetEntry, ...] = (
@@ -75,6 +80,8 @@ _PRESET_REGISTRY: tuple[PresetEntry, ...] = (
         source="gnomad",
         genome_build="grch38",
         description="gnomAD exomes v4.1.1 per-chromosome VCF, GRCh38",
+        # gnomAD publishes mitochondrial variants in a separate v3.1 release.
+        has_mitochondrial_file=False,
     ),
     PresetEntry(
         name="gnomad-genomes-v4-grch38",
@@ -82,6 +89,7 @@ _PRESET_REGISTRY: tuple[PresetEntry, ...] = (
         source="gnomad",
         genome_build="grch38",
         description="gnomAD genomes v4.1.1 per-chromosome VCF, GRCh38",
+        has_mitochondrial_file=False,
     ),
     PresetEntry(
         name="gnomad-v4-grch38",
@@ -91,6 +99,7 @@ _PRESET_REGISTRY: tuple[PresetEntry, ...] = (
         description="gnomAD v4.1.1 composite exomes with genomes fallback, GRCh38",
         genomes_url="https://gnomad-public-us-east-1.s3.amazonaws.com/release/4.1.1/vcf/genomes/gnomad.genomes.v4.1.1.sites.{chrom}.vcf.bgz",
         cache_source_name="gnomad-exomes-v4-grch38",
+        has_mitochondrial_file=False,
     ),
 )
 

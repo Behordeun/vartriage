@@ -21,15 +21,13 @@ from vartriage.models.variant import (
     ScoredVariant,
     Variant,
 )
-from vartriage.remote.config import RemoteTabixConfig
-from vartriage.remote.gnomad import RemoteTabixGnomAD
 
-_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "reproduce_benchmark.py"
-_SPEC = importlib.util.spec_from_file_location("reproduce_benchmark_t25", _SCRIPT)
+_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run_benchmark.py"
+_SPEC = importlib.util.spec_from_file_location("run_benchmark_t25", _SCRIPT)
 assert _SPEC is not None and _SPEC.loader is not None
-repro = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = repro
-_SPEC.loader.exec_module(repro)
+runner = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = runner
+_SPEC.loader.exec_module(runner)
 
 
 class _FailingPopulationDB:
@@ -135,49 +133,41 @@ def test_found_population_map_keeps_the_existing_pm2_rule() -> None:
     assert EvidenceTag.PM2 not in result.evidence_tags, "common in one population"
 
 
-def _cache_with(tmp_path: Path, complete: list, population_only: list) -> Path:
-    cache = tmp_path / "remote_cache.db"
-    backend = RemoteTabixGnomAD(
-        RemoteTabixConfig(
-            gnomad_remote_url="gnomad-v4-grch38", cache_path=cache, cache_ttl_days=-1
-        )
-    )
-    backend._cache.put_batch(backend._source_id, [(*v, 0.001) for v in complete])
-    backend._cache.put_population_batch(
-        backend._population_source_id,
-        [(*v, {"AF": 0.001}) for v in complete + population_only],
-    )
-    backend.close()
-    return cache
-
-
-def _labels(truth_dir: Path, variants: list) -> None:
-    truth_dir.mkdir()
-    rows = ["chrom\tpos\tref\talt\tgene\tclinvar_class\tlabel"]
-    rows += [f"{c}\t{p}\t{r}\t{a}\tG\tBenign\tnegative" for c, p, r, a in variants]
-    (truth_dir / "truth_labels.tsv").write_text("\n".join(rows) + "\n")
-
-
-def test_harness_counts_truth_variants_without_a_completed_lookup(
-    tmp_path: Path,
-) -> None:
-    done = [("chr1", 100, "A", "G"), ("chr1", 200, "C", "T")]
-    population_only = [("chr2", 300, "G", "A")]
-    never_queried = [("chr3", 400, "T", "C")]
-    mito = [("chrM", 3243, "A", "G")]
-    cache = _cache_with(tmp_path, done, population_only)
-    truth_dir = tmp_path / "truth"
-    _labels(truth_dir, done + population_only + never_queried + mito)
-    lock = {
-        "remote": {"gnomad_preset": "gnomad-v4-grch38"},
-        "truth_set": {"truth_labels": {"file": "truth_labels.tsv"}},
-    }
-
-    unresolved = repro.unresolved_remote_lookups(
-        lock, truth_dir, cache, repro.BENCHMARKS["stage3"]
+def test_pm2_records_both_sources_when_both_lookups_failed() -> None:
+    annotated = AnnotatedVariant(
+        variant=_variant(),
+        consequence=FunctionalConsequence.MISSENSE,
+        frequency_state=ResolutionState.LOOKUP_FAILED,
+        population_frequency_state=ResolutionState.LOOKUP_FAILED,
     )
 
-    assert unresolved == 2, (
-        "one variant lacks its global result and one was never queried; "
-        "chrM has no gnomAD file and is left out"
+    result = _classify(ScoredVariant(annotated=annotated))
+
+    assert {"gnomAD", "gnomAD_populations"} <= result.missing_data_sources
+
+
+def _classified(chrom: str, state: ResolutionState | None):
+    from vartriage.models.variant import ClassifiedVariant
+
+    annotated = AnnotatedVariant(
+        variant=_variant(chrom),
+        consequence=FunctionalConsequence.MISSENSE,
+        frequency_state=ResolutionState.FOUND,
+        population_frequency_state=state,
     )
+    return ClassifiedVariant(scored=ScoredVariant(annotated=annotated))
+
+
+def test_runner_counts_failed_lookups_from_its_own_results() -> None:
+    items = [
+        _classified("chr1", ResolutionState.FOUND),
+        _classified("chr2", ResolutionState.LOOKUP_FAILED),
+        _classified("chr3", ResolutionState.CONFIRMED_ABSENT),
+        _classified("chrM", ResolutionState.LOOKUP_FAILED),
+    ]
+    counter = runner.LookupFailureCounter()
+
+    passed = list(counter.watch(iter(items)))
+
+    assert passed == items, "the stream passes through unchanged"
+    assert counter.count == 1, "chrM has no gnomAD v4 file and is not counted"

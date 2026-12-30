@@ -129,7 +129,7 @@ A variant whose lookup still fails after the last pass is reported as `lookup_fa
 - A failed per-population lookup sets `population_frequency_state` to `LOOKUP_FAILED` on the annotated variant, adds a `gnomAD_populations` missing-data warning, and withholds PM2, because the global frequency alone cannot show rarity in every population. BA1 and BS1 still use the global frequency.
 - The annotation stage logs one WARNING per run with the number of variants that have no population frequencies.
 
-A chromosome whose file never opened in the run (the gnomAD v4 releases have no chrM file) is not retried in deferred passes, and its variants are reported as `lookup_failed` with a WARNING naming the chromosome. The pipeline continues in every case.
+The gnomAD v4 presets declare that the release has no mitochondrial file, so mitochondrial variants are reported as `lookup_failed` without a network request and are never retried. Every other failure, including a failed first open of a chromosome file, stays eligible for the deferred passes. Before a variant is reported as failed, the cache is checked once more, so a result another run sharing the cache completed in the meantime is used. The pipeline continues in every case.
 
 ## Python API
 

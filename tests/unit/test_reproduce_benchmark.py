@@ -397,6 +397,68 @@ def test_failed_run_removes_results_left_by_an_earlier_run(
     assert not (out_dir / "manifest.json").exists(), "stale manifest must be removed"
 
 
+def _run_with_metrics(
+    layout, tmp_path: Path, monkeypatch, metrics: dict
+) -> tuple[int, Path]:
+    references, truth, knowledge = layout
+    lock_path = tmp_path / "lock.json"
+    lock_path.write_text(json.dumps(_tiny_lock(references, truth, knowledge)))
+    out_dir = tmp_path / "out"
+
+    def fake_run(*args, **_kwargs):
+        Path(args[4]).write_text(json.dumps(metrics))
+        return 0
+
+    monkeypatch.setattr(repro, "run_benchmark_cli", fake_run)
+    status = repro.main(
+        [
+            "run",
+            "--references-dir", str(references),
+            "--truth-dir", str(truth),
+            "--knowledge-dir", str(knowledge),
+            "--lock", str(lock_path),
+            "--out-dir", str(out_dir),
+            "--no-compare",
+        ]
+    )  # fmt: skip
+    return status, out_dir
+
+
+def test_run_with_failed_remote_lookups_exits_incomplete_and_sets_metrics_aside(
+    layout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    status, out_dir = _run_with_metrics(
+        layout, tmp_path, monkeypatch, {"remote_lookup_failures": 3}
+    )
+
+    assert status == repro.EXIT_INCOMPLETE_LOOKUPS
+    assert not (out_dir / "metrics.json").exists(), (
+        "incomplete figures are not published"
+    )
+    assert (out_dir / "metrics.incomplete.json").exists()
+    manifest = json.loads((out_dir / "manifest.json").read_text())
+    assert manifest["remote_lookup_failures"] == 3
+
+
+def test_run_without_a_lookup_failure_count_is_an_error(
+    layout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    status, _ = _run_with_metrics(layout, tmp_path, monkeypatch, {})
+
+    assert status == repro.EXIT_USAGE, "completeness must be shown, not assumed"
+
+
+def test_run_with_every_lookup_completed_succeeds(
+    layout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    status, out_dir = _run_with_metrics(
+        layout, tmp_path, monkeypatch, {"remote_lookup_failures": 0}
+    )
+
+    assert status == repro.EXIT_OK
+    assert (out_dir / "metrics.json").exists()
+
+
 def test_missing_required_arguments_exit_with_the_usage_status() -> None:
     with pytest.raises(SystemExit) as raised:
         repro.main(["run"])
