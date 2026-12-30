@@ -18,8 +18,9 @@ Null variant in a gene where loss-of-function is a known mechanism of disease.
 | --------- | ---------- | -------- |
 | Nonsense or Frameshift in a gene with an established LoF disease mechanism | Always | Very Strong (downgraded to Strong on NMD escape) |
 | Nonsense or Frameshift in a gene not established as LoF-mechanism | Always | Strong (PVS1_Strong) |
-| Canonical splice site (+/-1 or +/-2 intronic base of a coding intron) in a gene with an established LoF disease mechanism | Always | Very Strong |
-| Canonical splice site in a gene not established as LoF-mechanism | Always | Strong (PVS1_Strong) |
+| Canonical splice site (+/-1 or +/-2 intronic base of a coding intron), exon skip that shifts the reading frame and can trigger NMD | Gene has an established LoF disease mechanism | Very Strong |
+| Canonical splice site, exon skip that removes more than 10% of the protein | Always | Strong (PVS1_Strong) |
+| Canonical splice site, exon skip that removes 10% or less of the protein, or skips the start-codon exon | Always | Moderate (PVS1_Moderate) |
 | Other splice-site window variant (the last two exonic bases at an exon edge) | SpliceAI max delta > 0.8 | Very Strong |
 
 PVS1 reaches Very Strong only when loss of function is an **established disease mechanism** for the gene, determined from a curated LoF-mechanism gene set. The bundled set (`vartriage/data/lof_mechanism_genes.tsv`, since v1.2.0) is derived from the ClinGen gene curation list: a gene qualifies when its ClinGen Haploinsufficiency Score is 3 (sufficient evidence for dominant haploinsufficiency) or 30 (gene associated with an autosomal recessive phenotype). Both encode an established LoF mechanism per the ClinGen PVS1 decision tree (Abou Tayoun et al. 2018). A gene not on the set fails closed to Strong.
@@ -28,7 +29,16 @@ gnomAD constraint (pLI/LOEUF) is **not** used to grant Very Strong. Those metric
 
 A lab can supply its own `lof_gene_list` to the classifier to override the bundled set, for example a VCEP-curated mechanism list. Genes on the supplied list receive Very Strong; genes off it fail closed to Strong.
 
-ACMG/AMP 2015 lists canonical +/-1 and +/-2 splice variants among null variants, so they are gated on the loss-of-function mechanism like nonsense and frameshift variants and need no SpliceAI score. A position counts as canonical when it is one of the first two or last two bases of an intron between consecutive CDS exons of a transcript of the gene, read from the GTF's CDS records; introns in UTRs are not counted. The ClinGen PVS1 decision tree can lower the strength further for a canonical splice variant whose predicted exon skipping keeps the reading frame or removes only a small part of the protein. That refinement needs an exon-skipping prediction and is not implemented, so a canonical splice variant in an established LoF gene is assigned Very Strong. The NMD-escape downgrade used for nonsense and frameshift variants is not applied either, which means a canonical site next to the last exon keeps Very Strong where the ClinGen tree would usually give Strong. `ACMGClassifier(canonical_splice_pvs1=False)` restores the earlier rule.
+ACMG/AMP 2015 lists canonical +/-1 and +/-2 splice variants among null variants, and they need no SpliceAI score. A position counts as canonical when it is one of the first two or last two bases of an intron between consecutive CDS exons of a transcript of the gene, read from the GTF's CDS records. Introns in UTRs are not counted.
+
+The strength follows the exon-skipping branch of the ClinGen PVS1 decision tree (Abou Tayoun et al. 2018). The variant is assumed to skip the coding exon that borders the disrupted site, and the exon structure gives the rest:
+
+- The first coding exon, which holds the start codon, rates Moderate.
+- A skip that shifts the reading frame (exon length not a multiple of three) rates Very Strong when NMD is possible, which here means more than 50 nt of CDS between the skipped exon and the last exon.
+- Any other skip rates Strong when it removes more than 10% of the protein and Moderate otherwise. A skip that keeps the frame removes the exon. A frameshift that cannot trigger NMD, and a skip of the last exon, remove the protein from that exon onward.
+- The result is never higher than the loss-of-function mechanism allows, so a gene not established as LoF-mechanism is capped at Strong.
+
+The structure does not show where a frameshift puts the new stop codon, so a frameshift with a window longer than 50 nt can rate Very Strong when the stop in fact lands in the last exon. The tree's check for a critical functional region is not applied. The transcript with the longest CDS among those the variant touches is used, because the index carries no MANE flag. `ACMGClassifier(splice_decision_tree=False)` gives every canonical splice variant the strength of a nonsense variant in the same gene, and `canonical_splice_pvs1=False` restores the SpliceAI-only rule.
 
 For the other splice-site window variants, and for every splice-site variant when no transcript structure is available, PVS1 needs SpliceAI > 0.8. If such a variant lacks SpliceAI data, PVS1 is not assigned and "SpliceAI" is recorded as a missing source.
 
@@ -421,6 +431,7 @@ Complete mapping of tags to strength tiers in vartriage:
 | --- | -------- | --------- | ------ |
 | PVS1 | Very Strong | Pathogenic | Evaluated |
 | PVS1_Strong | Strong | Pathogenic | Evaluated (v0.17.0) |
+| PVS1_Moderate | Moderate | Pathogenic | Evaluated |
 | PS1 | Strong | Pathogenic | Evaluated |
 | PM1 | Moderate | Pathogenic | Evaluated (v0.17.0) |
 | PM2 | Supporting | Pathogenic | Evaluated |
@@ -470,7 +481,7 @@ Common missing data patterns:
 | ClinVar_protein_index | PS1, PM5 | Generate and provide the protein index |
 | codon_resolution | PS1, PM5 | Provide reference FASTA |
 
-## Conflicting evidence
+## Conflicting evidence resolution
 
 When both pathogenic and benign evidence criteria are present for the same variant, opposing evidence resolves through the ClinGen SVI Bayesian point framework: the variant takes its net signed point total through the classification threshold ladder rather than being forced to VUS. The classifier records `has_conflicting_evidence = True` as an auditable metadata flag to distinguish variants with balanced or opposing evidence from variants with no evidence. Clinical reports display an advisory note whenever this flag is set.
 
