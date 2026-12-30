@@ -29,7 +29,7 @@ gnomAD constraint (pLI/LOEUF) is **not** used to grant Very Strong. Those metric
 
 A lab can supply its own `lof_gene_list` to the classifier to override the bundled set, for example a VCEP-curated mechanism list. Genes on the supplied list receive Very Strong; genes off it fail closed to Strong.
 
-ACMG/AMP 2015 lists canonical +/-1 and +/-2 splice variants among null variants, and they need no SpliceAI score. A position counts as canonical when it is one of the first two or last two bases of an intron between consecutive CDS exons of a transcript of the gene, read from the GTF's CDS records. Introns in UTRs are not counted.
+ACMG/AMP 2015 lists canonical +/-1 and +/-2 splice variants among null variants, and they need no SpliceAI score. A position counts as canonical when it is one of the first two or last two bases of an intron between consecutive CDS exons of a transcript of the gene, read from the GTF's CDS records. Introns in UTRs are not counted. An insertion or deletion counts only when it changes a base of the site: the anchor base VCF gives before an indel is unchanged, so an insertion after the +2 base or before the -1 base, which leaves the GT or AG in place, does not count.
 
 The strength follows the exon-skipping branch of the ClinGen PVS1 decision tree (Abou Tayoun et al. 2018). The variant is assumed to skip the coding exon that borders the disrupted site, and the exon structure gives the rest:
 

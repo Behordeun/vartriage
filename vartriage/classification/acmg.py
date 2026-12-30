@@ -36,19 +36,17 @@ if TYPE_CHECKING:
     from vartriage.annotation.transcript_index import NMDEscapeZone, SpliceSkipGeometry
 
     class NMDLookup(Protocol):
-        """Minimal interface the classifier needs for NMD-escape evaluation."""
+        """Minimal interface the classifier needs for NMD-escape evaluation.
+
+        A lookup may also provide ``is_canonical_splice`` and
+        ``canonical_splice_skip`` (as ``TranscriptCDSIndex`` does). They are
+        looked up at runtime, so a lookup with ``escape_zone`` alone still
+        type-checks and keeps the SpliceAI rule for splice-site variants.
+        """
 
         def escape_zone(
             self, gene_name: str, chrom: str, pos: int
         ) -> NMDEscapeZone | None: ...
-
-        def is_canonical_splice(
-            self, gene_name: str, chrom: str, start: int, end: int
-        ) -> bool: ...
-
-        def canonical_splice_skip(
-            self, gene_name: str, chrom: str, start: int, end: int
-        ) -> SpliceSkipGeometry | None: ...
 
 
 _PVS1_CONSEQUENCES: frozenset[FunctionalConsequence] = frozenset(
@@ -148,6 +146,23 @@ def _is_repeat_region(variant: ScoredVariant) -> bool:
             if isinstance(v, str) and v.strip().lower() in ("true", "t", "yes", "1"):
                 return True
     return False
+
+
+def _changed_reference_span(pos: int, ref: str, alt: str) -> tuple[int, int]:
+    """0-based half-open span of reference bases a variant changes.
+
+    VCF anchors an insertion or deletion on the base before it, and that base
+    is unchanged. A deletion changes the bases after the anchor. An insertion
+    changes no reference base, so it is the empty span at the insertion
+    point, which overlaps a two-base splice site only when it falls between
+    the site's two bases: an insertion after the +2 base, or before the -1
+    base, leaves the GT or AG dinucleotide in place. Other variants change
+    their whole REF span.
+    """
+    start = pos - 1
+    if len(ref) != len(alt) and ref and alt and ref[0] == alt[0]:
+        return start + 1, start + len(ref)
+    return start, start + len(ref)
 
 
 class ACMGClassifier:
@@ -450,9 +465,7 @@ class ACMGClassifier:
         if not self._canonical_splice_pvs1 or lookup is None or gene_name is None:
             return None
         v = variant.annotated.variant
-        # VCF positions are 1-based; the transcript index is 0-based half-open.
-        start = v.pos - 1
-        end = start + len(v.ref)
+        start, end = _changed_reference_span(v.pos, v.ref, v.alt)
 
         # The mechanism gate. No NMD downgrade is applied to the gate: that
         # test reads exonic positions, and a canonical site is intronic.
@@ -462,7 +475,9 @@ class ACMGClassifier:
         # SpliceAI rule instead of failing the classification.
         skip_geometry = getattr(lookup, "canonical_splice_skip", None)
         if self._splice_decision_tree and skip_geometry is not None:
-            geometry = skip_geometry(gene_name, v.chrom, start, end)
+            geometry: SpliceSkipGeometry | None = skip_geometry(
+                gene_name, v.chrom, start, end
+            )
             if geometry is None:
                 return None
             return self._weaker_pvs1(ceiling, self._exon_skipping_strength(geometry))

@@ -40,6 +40,16 @@ _SCORE_CONTEXT: dict[str, str] = {
 # Plain-language explanations for each ACMG evidence tag.
 _TAG_EXPLANATIONS: dict[EvidenceTag, str] = {
     EvidenceTag.PVS1: "null variant, {consequence_detail} truncates protein",
+    EvidenceTag.PVS1_STRONG: (
+        "null variant, {consequence_detail}, at reduced strength because loss "
+        "of function is not an established mechanism for the gene, the variant "
+        "escapes nonsense-mediated decay, or the exon skip removes more than "
+        "10% of the protein"
+    ),
+    EvidenceTag.PVS1_MODERATE: (
+        "canonical splice site, the predicted exon skip removes 10% or less of "
+        "the protein or the start-codon exon"
+    ),
     EvidenceTag.PM2: "absent/rare in population databases",
     EvidenceTag.PP3: "computational predictors support a deleterious effect",
     EvidenceTag.PP5: "ClinVar pathogenic assertion",

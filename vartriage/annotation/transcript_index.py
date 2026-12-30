@@ -146,7 +146,12 @@ class TranscriptCDS:
         genomic order is used. Returns None when it touches none.
         """
         exons = self.cds_exons
+        if self.cds_length <= 0:
+            # A transcript without coding bases has no protein to rate.
+            return None
         for index, exon in enumerate(exons):
+            # An empty span (an insertion point) overlaps a site only when it
+            # falls strictly inside it, which the same test gives.
             touches_donor_side = index + 1 < len(exons) and (
                 start < exon.end + 2 and end > exon.end
             )

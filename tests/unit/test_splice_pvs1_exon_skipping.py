@@ -110,8 +110,8 @@ def test_minus_strand_uses_transcription_order_for_first_and_last_exon() -> None
     first = _pvs1_tags(classifier, _splice(F_ACCEPTOR))
     # Lowest-coordinate exon is the last, 300 of 1,200 nt, in frame.
     last = _pvs1_tags(classifier, _splice(A_DONOR))
-    # With the order reversed, B has 99 + 300 + 100 + 301 nt after it, so the
-    # frameshift still has a window and NMD is possible.
+    # With the order reversed, B sits next to A, which is now the last exon,
+    # so no CDS lies between them and a frameshift cannot trigger NMD.
     internal = _pvs1_tags(classifier, _splice(B_ACCEPTOR))
 
     assert first == {EvidenceTag.PVS1_MODERATE}
@@ -222,3 +222,58 @@ def test_lookup_without_the_skip_method_keeps_the_null_variant_rule() -> None:
     )
 
     assert _pvs1_tags(classifier, _splice(C_ACCEPTOR)) == {EvidenceTag.PVS1}
+
+
+def _indel(pos: int, ref: str, alt: str) -> ScoredVariant:
+    annotated = AnnotatedVariant(
+        variant=Variant("chr1", pos, None, ref, alt, 99.0, "PASS", {}),
+        consequence=FunctionalConsequence.SPLICE_SITE,
+        gene_name="GENE",
+    )
+    return ScoredVariant(annotated=annotated, spliceai_score=None)
+
+
+# Exon B is [1000, 1100), so its donor site is 1-based 1101 (+1) and 1102 (+2).
+# Exon C is [2000, 2099), so its acceptor site is 1-based 1999 (-2) and 2000 (-1).
+@pytest.mark.parametrize(
+    ("pos", "ref", "alt", "expected", "reason"),
+    [
+        (1101, "G", "GA", {EvidenceTag.PVS1}, "insertion between +1 and +2"),
+        (1102, "T", "TA", set(), "insertion after +2 keeps GT"),
+        (1100, "C", "CA", set(), "insertion before +1 keeps GT"),
+        (1999, "A", "AT", {EvidenceTag.PVS1_MODERATE}, "insertion between -2 and -1"),
+        (2000, "G", "GT", set(), "insertion after -1 keeps AG"),
+        (1100, "CGT", "C", {EvidenceTag.PVS1}, "deletion of +1 and +2"),
+        (1102, "TAA", "T", set(), "deletion after +2 keeps GT"),
+    ],
+)
+def test_indels_match_a_canonical_site_only_when_they_change_it(
+    pos: int, ref: str, alt: str, expected: set[EvidenceTag], reason: str
+) -> None:
+    classifier = _classifier(_index(), {"GENE"})
+
+    assert _pvs1_tags(classifier, _indel(pos, ref, alt)) == expected, reason
+
+
+def test_transcript_without_coding_bases_gives_no_geometry() -> None:
+    index = TranscriptCDSIndex()
+    index.add_cds_exon("t1", "GENE", "chr1", 100, 100, "+", 0)
+    index.add_cds_exon("t1", "GENE", "chr1", 200, 200, "+", 0)
+    index.finalize()
+
+    assert index.canonical_splice_skip("GENE", "chr1", 100, 101) is None, (
+        "no protein length, so no share of it can be computed"
+    )
+
+
+def test_moderate_pvs1_has_a_narrative_explanation() -> None:
+    from vartriage.reporting.clinical.narrative import EvidenceNarrativeBuilder
+
+    classifier = _classifier(_index(), {"GENE"})
+    classified = next(iter(classifier.classify(iter([_splice(C_ACCEPTOR)]))))
+
+    text = EvidenceNarrativeBuilder().format_evidence_tag(
+        EvidenceTag.PVS1_MODERATE, classified
+    )
+
+    assert "exon skip" in text and "evidence criterion met" not in text
