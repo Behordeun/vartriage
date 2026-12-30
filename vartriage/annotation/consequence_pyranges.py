@@ -103,7 +103,7 @@ class PyRangesIntervalIndex:
             return
 
         try:
-            gr = pr.read_gtf(str(annotation_path))
+            gr = _read_gtf_any_compression(annotation_path)
         except Exception as exc:
             raise ReferenceFileError(
                 f"{annotation_path}: failed to parse GTF/GFF - {exc}"
@@ -727,3 +727,26 @@ def _most_severe_consequence_pyranges(
             best_consequence = FunctionalConsequence(consequence_str)
 
     return best_consequence
+
+
+def _read_gtf_any_compression(annotation_path: Path) -> Any:
+    """Read a GTF into pyranges, detecting gzip from the file contents.
+
+    ``pr.read_gtf`` takes a path and lets pandas infer compression from the
+    suffix, so a gzipped GTF without ``.gz`` (or a plain one with it) fails.
+    Reading through ``open_text`` hands pandas an already-decoded stream.
+    The header comment count is taken first because ``read_gtf_full``
+    expects it, as ``pr.read_gtf`` would compute it.
+    """
+    from pyranges.readers import read_gtf_full
+
+    from vartriage._internal.text_files import open_text
+
+    with open_text(annotation_path) as handle:
+        comment_lines = 0
+        for line in handle:
+            if not line.startswith("#"):
+                break
+            comment_lines += 1
+    with open_text(annotation_path) as handle:
+        return read_gtf_full(handle, skiprows=comment_lines)
