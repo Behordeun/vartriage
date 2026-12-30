@@ -170,6 +170,7 @@ class EvidenceTag(Enum):
     # Pathogenic evidence
     PVS1 = "PVS1"
     PVS1_STRONG = "PVS1_Strong"
+    PVS1_MODERATE = "PVS1_Moderate"
     PS1 = "PS1"
     PM1 = "PM1"
     PM2 = "PM2"
@@ -218,6 +219,7 @@ EVIDENCE_STRENGTH_MAP: dict[EvidenceTag, EvidenceStrength] = {
     # Pathogenic evidence
     EvidenceTag.PVS1: EvidenceStrength.VERY_STRONG,
     EvidenceTag.PVS1_STRONG: EvidenceStrength.STRONG,
+    EvidenceTag.PVS1_MODERATE: EvidenceStrength.MODERATE,
     EvidenceTag.PS1: EvidenceStrength.STRONG,
     EvidenceTag.PM1: EvidenceStrength.MODERATE,
     # PM2 (absence/rarity) is applied at Supporting per ClinGen SVI 2020:

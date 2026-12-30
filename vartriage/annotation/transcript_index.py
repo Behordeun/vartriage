@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from itertools import pairwise
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +45,45 @@ class NMDEscapeZone:
         within the margin escapes decay.
         """
         return abs(pos - self.last_junction_pos) <= margin
+
+
+@dataclass(frozen=True, slots=True)
+class SpliceSkipGeometry:
+    """Exon-skipping geometry for a variant at a canonical splice site.
+
+    Describes the coding exon that borders the disrupted site, which is the
+    exon assumed to be skipped, in one transcript. Lengths are CDS bases.
+
+    Attributes
+    ----------
+    skipped_exon_length
+        CDS length of the skipped exon. A length that is not a multiple of
+        three shifts the reading frame downstream.
+    total_cds_length
+        CDS length of the whole transcript.
+    downstream_cds_length
+        CDS length from the skipped exon to the end of the CDS in
+        transcription order, including the skipped exon. This is the part of
+        the protein lost when a frameshift is not degraded by NMD.
+    nmd_window_length
+        CDS length strictly between the skipped exon and the last exon in
+        transcription order. A stop codon created by a frameshift triggers NMD
+        only when it lies more than 50 nt upstream of the last exon-exon
+        junction, so this window must exceed 50 nt for NMD to be possible.
+    is_first_exon
+        True when the skipped exon is the first CDS exon in transcription
+        order, which holds the start codon.
+    is_last_exon
+        True when the skipped exon is the last CDS exon in transcription
+        order, which holds the stop codon.
+    """
+
+    skipped_exon_length: int
+    total_cds_length: int
+    downstream_cds_length: int
+    nmd_window_length: int
+    is_first_exon: bool
+    is_last_exon: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +135,50 @@ class TranscriptCDS:
     def cds_length(self) -> int:
         """Total CDS length in bases."""
         return sum(e.end - e.start for e in self.cds_exons)
+
+    def splice_skip_geometry(self, start: int, end: int) -> SpliceSkipGeometry | None:
+        """Geometry of the exon bordering a canonical site the variant touches.
+
+        ``start`` and ``end`` are the variant's 0-based half-open reference
+        span, and CDS exons must be sorted by genomic start. A site is the
+        first two or last two bases of an intron between consecutive CDS
+        exons. When the variant touches several sites, the exon first in
+        genomic order is used. Returns None when it touches none.
+        """
+        exons = self.cds_exons
+        for index, exon in enumerate(exons):
+            touches_donor_side = index + 1 < len(exons) and (
+                start < exon.end + 2 and end > exon.end
+            )
+            touches_acceptor_side = index > 0 and (
+                start < exon.start and end > exon.start - 2
+            )
+            if touches_donor_side or touches_acceptor_side:
+                return self._skip_geometry(index)
+        return None
+
+    def _skip_geometry(self, index: int) -> SpliceSkipGeometry:
+        """Geometry for skipping the CDS exon at ``index`` in genomic order."""
+        exons = self.cds_exons
+        lengths = [e.end - e.start for e in exons]
+        last = len(exons) - 1
+        if self.strand == "-":
+            # Transcription reads from high to low coordinates.
+            downstream = lengths[: index + 1]
+            between = lengths[1:index]
+            is_first, is_last = index == last, index == 0
+        else:
+            downstream = lengths[index:]
+            between = lengths[index + 1 : last]
+            is_first, is_last = index == 0, index == last
+        return SpliceSkipGeometry(
+            skipped_exon_length=lengths[index],
+            total_cds_length=sum(lengths),
+            downstream_cds_length=sum(downstream),
+            nmd_window_length=0 if is_last else sum(between),
+            is_first_exon=is_first,
+            is_last_exon=is_last,
+        )
 
     def genomic_to_cds_position(self, genomic_pos: int) -> int | None:
         """Map a 0-based genomic position to a 0-based CDS position.
@@ -317,21 +399,39 @@ class TranscriptCDSIndex:
         reference span. Introns in UTRs are not considered, because a splice
         change there does not remove coding sequence.
         """
+        return self.canonical_splice_skip(gene_name, chrom, start, end) is not None
+
+    def canonical_splice_skip(
+        self, gene_name: str, chrom: str, start: int, end: int
+    ) -> SpliceSkipGeometry | None:
+        """Exon-skipping geometry for a variant at a canonical splice site.
+
+        Uses the transcript of ``gene_name`` with the longest CDS among those
+        where the variant touches a canonical site, then the one with the most
+        exons, then the highest transcript ID, so the choice is stable. The
+        index holds no MANE or canonical-transcript flag, and the longest CDS
+        is the usual proxy for the clinically relevant transcript. Returns
+        None when the variant touches no canonical site of the gene.
+        """
         if not self._finalized:
             # The intron boundaries are read from neighbouring exons, which are
             # only in genomic order once finalize() has sorted them.
             self.finalize()
+        best: tuple[tuple[int, int, str], SpliceSkipGeometry] | None = None
         for transcript in self._transcripts_for_gene(gene_name):
             if transcript.chrom != chrom:
                 continue
-            exons = transcript.cds_exons
-            for left, right in pairwise(exons):
-                donor_or_acceptor = (left.end, left.end + 2)
-                acceptor_or_donor = (right.start - 2, right.start)
-                for site_start, site_end in (donor_or_acceptor, acceptor_or_donor):
-                    if start < site_end and end > site_start:
-                        return True
-        return False
+            geometry = transcript.splice_skip_geometry(start, end)
+            if geometry is None:
+                continue
+            rank = (
+                geometry.total_cds_length,
+                len(transcript.cds_exons),
+                transcript.transcript_id,
+            )
+            if best is None or rank > best[0]:
+                best = (rank, geometry)
+        return None if best is None else best[1]
 
     def _transcripts_for_gene(self, gene_name: str) -> list[TranscriptCDS]:
         """Transcripts of one gene, from a map built once on first use."""

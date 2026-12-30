@@ -33,7 +33,7 @@ from vartriage.models.variant import (
 
 if TYPE_CHECKING:
     from vartriage.annotation.clinvar_protein_index import ClinVarProteinIndex
-    from vartriage.annotation.transcript_index import NMDEscapeZone
+    from vartriage.annotation.transcript_index import NMDEscapeZone, SpliceSkipGeometry
 
     class NMDLookup(Protocol):
         """Minimal interface the classifier needs for NMD-escape evaluation."""
@@ -45,6 +45,10 @@ if TYPE_CHECKING:
         def is_canonical_splice(
             self, gene_name: str, chrom: str, start: int, end: int
         ) -> bool: ...
+
+        def canonical_splice_skip(
+            self, gene_name: str, chrom: str, start: int, end: int
+        ) -> SpliceSkipGeometry | None: ...
 
 
 _PVS1_CONSEQUENCES: frozenset[FunctionalConsequence] = frozenset(
@@ -74,6 +78,21 @@ _PP3_CADD_MODERATE_THRESHOLD: float = 28.1
 _PP3_SPLICEAI_THRESHOLD: float = 0.5
 
 _PVS1_SPLICEAI_THRESHOLD: float = 0.8
+
+# ClinGen PVS1 decision tree (Abou Tayoun et al. 2018) for exon skipping: a
+# skip that removes more than this share of the protein is Strong, else
+# Moderate.
+_PVS1_SPLICE_PROTEIN_SHARE: float = 0.10
+
+# A premature stop codon triggers NMD only when it lies more than this many
+# nucleotides upstream of the last exon-exon junction.
+_NMD_MIN_DISTANCE_NT: int = 50
+
+_PVS1_STRENGTH_RANK: dict[EvidenceTag, int] = {
+    EvidenceTag.PVS1: 3,
+    EvidenceTag.PVS1_STRONG: 2,
+    EvidenceTag.PVS1_MODERATE: 1,
+}
 
 _BA1_AF_THRESHOLD: float = 0.05
 
@@ -182,6 +201,7 @@ class ACMGClassifier:
         nmd_lookup: NMDLookup | None = None,
         use_disease_thresholds: bool = False,
         canonical_splice_pvs1: bool = True,
+        splice_decision_tree: bool = True,
     ) -> None:
         """Initialize the classifier with optional protein-level ClinVar index.
 
@@ -219,9 +239,18 @@ class ACMGClassifier:
             Needs ``nmd_lookup`` for the transcript structure. When False, or
             without the lookup, splice-site PVS1 needs SpliceAI > 0.8 as
             before.
+        splice_decision_tree : bool
+            When True (default), the strength of PVS1 for a canonical splice
+            variant follows the exon-skipping branch of the ClinGen PVS1
+            decision tree, read from the transcript's CDS structure, and is
+            never higher than the loss-of-function mechanism allows. When
+            False, every canonical splice variant gets the strength of a
+            nonsense variant in the same gene. Ignored when
+            ``canonical_splice_pvs1`` is False.
         """
         self._protein_index = protein_index
         self._canonical_splice_pvs1 = canonical_splice_pvs1
+        self._splice_decision_tree = splice_decision_tree
         self._lof_gene_list = lof_gene_list
         self._nmd_lookup = nmd_lookup
         self._use_disease_thresholds = use_disease_thresholds
@@ -358,11 +387,9 @@ class ACMGClassifier:
             return
 
         if consequence == FunctionalConsequence.SPLICE_SITE:
-            if self._is_canonical_splice(variant):
-                # No NMD downgrade here. That test reads exonic positions, and
-                # a canonical site is intronic, so it would apply to one end of
-                # each intron only.
-                tags.add(self._resolve_pvs1_strength(variant, apply_nmd=False))
+            canonical_tag = self._canonical_splice_strength(variant)
+            if canonical_tag is not None:
+                tags.add(canonical_tag)
                 return
             spliceai = variant.spliceai_score
             if spliceai is None:
@@ -411,22 +438,81 @@ class ACMGClassifier:
         # on a curated gene mechanism, never on a population-constraint threshold.
         return EvidenceTag.PVS1_STRONG
 
-    def _is_canonical_splice(self, variant: ScoredVariant) -> bool:
-        """True when the variant sits on a canonical splice site of its gene."""
-        if not self._canonical_splice_pvs1 or self._nmd_lookup is None:
-            return False
-        # A custom lookup written before this rule existed has no such method;
-        # it keeps the SpliceAI rule instead of failing the classification.
-        check = getattr(self._nmd_lookup, "is_canonical_splice", None)
-        if check is None:
-            return False
+    def _canonical_splice_strength(self, variant: ScoredVariant) -> EvidenceTag | None:
+        """PVS1 strength for a canonical splice variant, or None when not one.
+
+        None also covers every case where the rule cannot run (switched off,
+        no transcript structure, no gene name), so the caller falls back to
+        the SpliceAI rule.
+        """
+        lookup = self._nmd_lookup
         gene_name = variant.annotated.gene_name
-        if gene_name is None:
-            return False
+        if not self._canonical_splice_pvs1 or lookup is None or gene_name is None:
+            return None
         v = variant.annotated.variant
         # VCF positions are 1-based; the transcript index is 0-based half-open.
         start = v.pos - 1
-        return bool(check(gene_name, v.chrom, start, start + len(v.ref)))
+        end = start + len(v.ref)
+
+        # The mechanism gate. No NMD downgrade is applied to the gate: that
+        # test reads exonic positions, and a canonical site is intronic.
+        ceiling = self._resolve_pvs1_strength(variant, apply_nmd=False)
+
+        # A custom lookup written before these methods existed keeps the
+        # SpliceAI rule instead of failing the classification.
+        skip_geometry = getattr(lookup, "canonical_splice_skip", None)
+        if self._splice_decision_tree and skip_geometry is not None:
+            geometry = skip_geometry(gene_name, v.chrom, start, end)
+            if geometry is None:
+                return None
+            return self._weaker_pvs1(ceiling, self._exon_skipping_strength(geometry))
+
+        is_canonical = getattr(lookup, "is_canonical_splice", None)
+        if is_canonical is not None and is_canonical(gene_name, v.chrom, start, end):
+            return ceiling
+        return None
+
+    @staticmethod
+    def _weaker_pvs1(first: EvidenceTag, second: EvidenceTag) -> EvidenceTag:
+        """The lower of two PVS1 strengths."""
+        if _PVS1_STRENGTH_RANK[first] <= _PVS1_STRENGTH_RANK[second]:
+            return first
+        return second
+
+    @staticmethod
+    def _exon_skipping_strength(geometry: SpliceSkipGeometry) -> EvidenceTag:
+        """PVS1 strength from the exon-skipping branch of the ClinGen tree.
+
+        The tree asks whether the skip keeps the reading frame, whether a
+        frameshift is degraded by NMD, and how much of the protein is lost.
+        The exon structure answers these approximately. It does not give the
+        position of the new stop codon, so NMD is taken as possible when more
+        than 50 nt of CDS lie between the skipped exon and the last exon. The
+        tree's check for a critical functional region is not applied.
+        """
+        if geometry.is_first_exon:
+            # The skip removes the start codon. The tree rates a lost
+            # initiation codon Moderate unless an in-frame start is shown.
+            return EvidenceTag.PVS1_MODERATE
+
+        keeps_frame = geometry.skipped_exon_length % 3 == 0
+        if (
+            not keeps_frame
+            and not geometry.is_last_exon
+            and geometry.nmd_window_length > _NMD_MIN_DISTANCE_NT
+        ):
+            return EvidenceTag.PVS1
+
+        # In-frame skips lose the exon. Frameshifts that escape NMD, and the
+        # last exon, lose the protein from the exon onward.
+        lost = (
+            geometry.skipped_exon_length
+            if keeps_frame or geometry.is_last_exon
+            else geometry.downstream_cds_length
+        )
+        if lost / geometry.total_cds_length > _PVS1_SPLICE_PROTEIN_SHARE:
+            return EvidenceTag.PVS1_STRONG
+        return EvidenceTag.PVS1_MODERATE
 
     def _apply_nmd_downgrade(
         self, variant: ScoredVariant, resolved: EvidenceTag
