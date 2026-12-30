@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -151,32 +152,27 @@ class TestReattachAnnotations:
         pipeline = _pipeline_with_mocked_validation(config)
 
         av = _make_variant(chrom="chr2", pos=200, ref="G", alt="A", gene_name="EGFR")
-        inherited_variant = Variant(
-            chrom="chr2",
-            pos=200,
-            id=None,
-            ref="G",
-            alt="A",
-            qual=30.0,
-            filter_status="PASS",
-            info={"inheritance_pattern": "de_novo"},
+        (carrier,) = pipeline._variants_with_gene_info(iter([av]))
+        inherited_variant = replace(
+            carrier, info={**carrier.info, "inheritance_pattern": "de_novo"}
         )
 
-        results = pipeline._reattach_annotations([inherited_variant], [av])
+        results = list(pipeline._reattach_annotations(iter([inherited_variant])))
 
         assert len(results) == 1
         assert results[0].gene_name == "EGFR"
         assert results[0].variant.info["inheritance_pattern"] == "de_novo"
+        assert "_annotated_variant" not in results[0].variant.info, (
+            "the carried annotation must not leak into the report"
+        )
 
-    def test_falls_back_to_intergenic_when_no_match(self, tmp_path: Path) -> None:
+    def test_rejects_a_variant_without_its_annotation(self, tmp_path: Path) -> None:
         vcf_path = tmp_path / "input.vcf"
         vcf_path.write_text("")
         output_path = tmp_path / "output.json"
         config = PipelineConfig(vcf_path=vcf_path, output_path=output_path)
         pipeline = _pipeline_with_mocked_validation(config)
 
-        # No annotations match chr3:300
-        av = _make_variant(chrom="chr2", pos=200, ref="G", alt="A")
         orphan = Variant(
             chrom="chr3",
             pos=300,
@@ -187,10 +183,8 @@ class TestReattachAnnotations:
             filter_status="PASS",
         )
 
-        results = pipeline._reattach_annotations([orphan], [av])
-        assert results[0].consequence == FunctionalConsequence.INTERGENIC
-        assert results[0].frequency_unknown is False
-        assert results[0].clinvar_unknown is True
+        with pytest.raises(ValueError, match="without its annotation"):
+            list(pipeline._reattach_annotations(iter([orphan])))
 
 
 class TestCollectReferencePaths:
