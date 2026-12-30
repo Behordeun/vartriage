@@ -26,6 +26,7 @@ def _make_config(tmp_path: Path) -> RemoteTabixConfig:
         gnomad_remote_url="https://example.com/{chrom}.vcf.bgz",
         cache_path=tmp_path / "absent_cache.db",
         cache_ttl_days=-1,
+        deferred_retry_delay=0,
     )
 
 
@@ -133,6 +134,8 @@ class TestTransientFailureNotCachedAsAbsent:
             cache_path=tmp_path / "transient_cache.db",
             cache_ttl_days=-1,
             max_retries=0,
+            # Deferred passes still run; the delay before each is dropped.
+            deferred_retry_delay=0,
         )
         mock_tabix = MagicMock()
         mock_tabix.fetch.side_effect = OSError("Connection refused")

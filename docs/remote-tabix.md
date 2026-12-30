@@ -117,16 +117,19 @@ Scores are cached in a SQLite database at `~/.vartriage/remote_cache.db`.
 
 **Warm cache performance:** A gene panel (500 variants) with warm cache completes in under 5 seconds. A chr22 WGS (42K variants) with warm cache completes in under 10 seconds. A fully warmed cohort re-run issues zero network fetches. A cold run of the 18,166-variant Stage 3 benchmark took about an hour of gnomAD queries on a slow connection.
 
-## Circuit Breaker
+## Outages and the circuit breaker
 
-Network failures are handled gracefully:
+Each range query is tried up to `max_retries + 1` times with a short exponential backoff (1, 2 and 4 seconds by default). A remote outage can last longer than that, so the ranges that still failed at the end of a batch are retried in deferred passes: `deferred_retry_passes` more attempts (default 2), each after `deferred_retry_delay` seconds (default 45). Only the variants that failed are queried again.
 
-- After 5 consecutive failures within 60 seconds, the circuit breaker opens
-- All remaining variants for that run are treated as "score unavailable"
-- The pipeline continues (scoring is supplementary, not gating)
-- A WARNING is logged when the breaker opens
+After 5 consecutive failures within 60 seconds the circuit breaker opens and lookups are deferred, with a WARNING that gives the number of variants. After a 30-second recovery period the breaker lets one probe through, and a successful query closes it. The default deferred delay is longer than that recovery period, so each deferred pass can probe the remote.
 
-The breaker resets on the next successful connection or after a 30-second recovery period.
+A variant whose lookup still fails after the last pass is reported as `lookup_failed`, never as absent from gnomAD, and is not cached, so the next run queries it again:
+
+- A failed global-frequency lookup withholds PM2 and records `gnomAD` as a missing source.
+- A failed per-population lookup sets `population_frequency_state` to `LOOKUP_FAILED` on the annotated variant, adds a `gnomAD_populations` missing-data warning, and withholds PM2, because the global frequency alone cannot show rarity in every population. BA1 and BS1 still use the global frequency.
+- The annotation stage logs one WARNING per run with the number of variants that have no population frequencies.
+
+A chromosome whose file never opened in the run (the gnomAD v4 releases have no chrM file) is not retried in deferred passes, and its variants are reported as `lookup_failed` with a WARNING naming the chromosome. The pipeline continues in every case.
 
 ## Python API
 
@@ -191,6 +194,8 @@ Remote tabix settings are not read from `~/.vartriage/config.toml`. On the comma
 | `read_timeout` | 30.0 seconds |
 | `max_retries` | 3 |
 | `batch_window_bp` | 10000 |
+| `deferred_retry_passes` | 2 |
+| `deferred_retry_delay` | 45.0 seconds |
 | `gnomad_genomes_remote_url` | None (set it to override the genomes fallback resource) |
 
 ## Performance

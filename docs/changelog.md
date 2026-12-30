@@ -20,6 +20,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 - **SpliceAI score validation**: a NaN SpliceAI score from any source is now rejected with a `ScoreValidationWarning`, like an out-of-range score. Before, NaN passed the 0 to 1 range check.
 - **gnomAD population cache id**: per-population gnomAD maps are now cached under an id ending in `|pop2`, because the maps now carry the SpliceAI score. Maps cached by earlier releases are not deleted but are no longer read, so the first run after upgrading queries those variants again.
 
+### Fixed
+
+- **Remote gnomAD lookups through a transient outage**: a per-population gnomAD lookup whose remote query failed used to return the same value as a variant absent from gnomAD. The classifier then read the variant as having no population data and applied BA1, BS1 and PM2 from the global frequency alone, with nothing marking the gap. The lookup now reports `lookup_failed`, the annotated variant carries `population_frequency_state`, PM2 is withheld with `gnomAD_populations` recorded as a missing source, and the annotation stage logs the number of affected variants. Ranges that still fail at the end of a batch are retried in deferred passes (`RemoteTabixConfig.deferred_retry_passes`, default 2, and `deferred_retry_delay`, default 45 seconds), which applies to global-frequency lookups as well. Circuit-breaker skips are logged at WARNING. `RemoteTabixGnomAD.lookup_batch_population_resolutions` returns the tri-state results, and `lookup_batch_populations` keeps returning a map or None.
+- **Benchmark completeness**: `scripts/reproduce_benchmark.py run` now checks that every truth variant has a completed remote gnomAD lookup, records the count as `unresolved_remote_lookups` in the manifest, and exits with code 4 when any is missing. An incomplete run no longer writes figures that look complete.
+
 ### Removed
 
 - `scripts/validate_clingen_erepo.py`, `scripts/validate_erepo.py` and `scripts/erepo_validation.sh`. They no longer ran against the classifier API, and the eRepo benchmark now runs through the harness.

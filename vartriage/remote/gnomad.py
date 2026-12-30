@@ -16,7 +16,7 @@ import logging
 import math
 import time
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pysam
@@ -69,6 +69,7 @@ SPLICEAI_KEY = "spliceai_ds_max"
 _POPULATION_CACHE_VERSION = "pop2"
 
 _VariantKey = tuple[str, int, str, str]
+_PopulationMap = dict[str, float]
 
 
 class RemoteTabixGnomAD:
@@ -138,6 +139,15 @@ class RemoteTabixGnomAD:
         # Stats for audit trail
         self._network_fetches = 0
         self._cache_hits = 0
+        self._frequency_lookup_failures = 0
+        self._population_lookup_failures = 0
+
+        # (chrom, is_genomes) pairs. A chromosome file that opened once in this
+        # run is reachable, so a later failure on it is transient. One that
+        # never opened and failed with a non-timeout error is taken as absent
+        # from the release (gnomAD v4 has no chrM file) and is not retried.
+        self._opened_chroms: set[tuple[str, bool]] = set()
+        self._unavailable_chroms: set[tuple[str, bool]] = set()
 
     def load(self, reference_path: Path) -> None:
         """No-op for protocol compatibility.
@@ -197,19 +207,24 @@ class RemoteTabixGnomAD:
         if not uncached_indices:
             return [res for res in resolutions if res is not None]
 
-        # Phase 2: query remote for cache misses
-        if self._breaker.is_open:
-            logger.debug(
-                "Circuit breaker open — skipping %d remote gnomAD queries",
-                len(uncached_indices),
-            )
-            for idx in uncached_indices:
-                resolutions[idx] = Resolution.lookup_failed("Circuit breaker open")
-            return [res for res in resolutions if res is not None]
-
+        # Phase 2: query remote for cache misses. Ranges that fail are retried
+        # in deferred passes before any variant is reported as lookup_failed.
         uncached_variants = [variants[i] for i in uncached_indices]
-        remote_results, confirmed_absent = self._query_remote_batched(uncached_variants)
-        confirmed_absent_set = set(confirmed_absent)
+        remote_results: dict[_VariantKey, float] = {}
+        confirmed_absent: set[_VariantKey] = set()
+
+        def run_pass(pending: list[_VariantKey]) -> list[_VariantKey]:
+            if self._breaker_blocks(len(pending), "frequency"):
+                return pending
+            found, absent, failed = self._query_remote_batched(pending)
+            remote_results.update(found)
+            confirmed_absent.update(absent)
+            return failed
+
+        failed = set(
+            self._run_with_deferred_retries(uncached_variants, run_pass, "frequency")
+        )
+        self._frequency_lookup_failures += len(failed)
 
         # Phase 3: merge results and cache. Present variants cache their score;
         # variants a successful fetch did not find cache as confirmed absent so
@@ -222,7 +237,7 @@ class RemoteTabixGnomAD:
                 resolutions[idx] = Resolution.found(af)
                 chrom, pos, ref, alt = variant
                 cache_entries.append((chrom, pos, ref, alt, af))
-            elif variant in confirmed_absent_set:
+            elif variant in confirmed_absent and variant not in failed:
                 resolutions[idx] = Resolution.confirmed_absent()
             else:
                 resolutions[idx] = Resolution.lookup_failed(
@@ -231,8 +246,9 @@ class RemoteTabixGnomAD:
 
         if cache_entries:
             self._cache.put_batch(self._source_id, cache_entries)
-        if confirmed_absent:
-            self._cache.put_absent_batch(self._source_id, confirmed_absent)
+        absent_entries = [v for v in confirmed_absent if v not in failed]
+        if absent_entries:
+            self._cache.put_absent_batch(self._source_id, absent_entries)
 
         return [res for res in resolutions if res is not None]
 
@@ -259,111 +275,196 @@ class RemoteTabixGnomAD:
 
     def lookup_batch_populations(
         self, variants: list[_VariantKey]
-    ) -> list[dict[str, float] | None]:
+    ) -> list[_PopulationMap | None]:
         """Query per-population allele frequencies for a batch of variants.
 
         Returns, positionally matched to the input, a map per variant holding the
         global "AF" plus each "AF_<pop>" subfield present (keys: "AF" and
-        "AF_afr".."AF_sas"). None marks a variant not found or a query skipped
-        because the circuit breaker is open.
+        "AF_afr".."AF_sas"). None marks a variant that is not in gnomAD and a
+        variant whose lookup failed alike; use
+        :meth:`lookup_batch_population_resolutions` to tell them apart.
+        """
+        return [
+            res.value if res.is_found else None
+            for res in self.lookup_batch_population_resolutions(variants)
+        ]
 
-        This is the ancestry-aware companion to lookup_batch. It is backed by a
-        dedicated population-map cache (JSON per variant) with the same TTL and
-        pinning semantics as the single-float cache, so repeat runs are cache
-        hits rather than fresh remote queries. The global FrequencyDatabase
-        protocol path (lookup_batch) is unchanged.
+    def lookup_batch_population_resolutions(
+        self, variants: list[_VariantKey]
+    ) -> list[Resolution[_PopulationMap]]:
+        """Query per-population allele frequencies with tri-state outcomes.
+
+        Returns a Resolution per variant: found with the population map,
+        confirmed_absent when every queried release was consulted and none
+        holds the variant, or lookup_failed when a remote query could not
+        complete. Failed ranges are retried in deferred passes first (see
+        ``RemoteTabixConfig.deferred_retry_passes``). Results come from a
+        dedicated population-map cache with the same TTL and pinning
+        semantics as the single-float cache, and a failed lookup is never
+        cached, so the next run queries it again.
         """
         if not variants:
             return []
 
-        results: list[dict[str, float] | None] = [None] * len(variants)
-        uncached_indices: list[int] = []
-
-        # Phase 1: check the population cache. A stored empty map is a hit
-        # (confirmed queried, nothing found) and leaves the result at None.
+        resolved: dict[_VariantKey, _PopulationMap] = {}
+        uncached: list[_VariantKey] = []
+        # A stored empty map is a hit: confirmed queried, nothing found.
         cached_maps = self._cache.get_population_batch(
             self._population_source_id, list(variants)
         )
-        for i, af_map in enumerate(cached_maps):
+        for variant, af_map in zip(variants, cached_maps, strict=True):
             if af_map is None:
-                uncached_indices.append(i)
-            elif af_map:
-                results[i] = af_map
+                uncached.append(variant)
+            else:
+                resolved[variant] = af_map
 
-        if not uncached_indices:
-            return results
+        def run_pass(pending: list[_VariantKey]) -> list[_VariantKey]:
+            if self._breaker_blocks(len(pending), "population"):
+                return pending
+            return self._fetch_population_groups(pending, resolved)
 
-        if self._breaker.is_open:
-            logger.debug(
-                "Circuit breaker open — skipping %d remote gnomAD population queries",
-                len(uncached_indices),
+        failed = set(
+            self._run_with_deferred_retries(
+                list(dict.fromkeys(uncached)), run_pass, "population"
             )
-            return results
+        )
+        self._population_lookup_failures += len(failed)
 
-        # Phase 2+3: query remote for cache misses, persisting each group's
-        # results as soon as they are fetched. Per-group persistence means an
-        # interrupted run resumes from the last completed group rather than
-        # losing a whole batch of work.
-        uncached_variants = [variants[i] for i in uncached_indices]
-        indices_by_variant: dict[_VariantKey, list[int]] = defaultdict(list)
-        for idx in uncached_indices:
-            indices_by_variant[variants[idx]].append(idx)
+        results: list[Resolution[_PopulationMap]] = []
+        for variant in variants:
+            af_map = resolved.get(variant)
+            if af_map:
+                results.append(Resolution.found(af_map))
+            elif variant in failed or af_map is None:
+                results.append(
+                    Resolution.lookup_failed("Remote range query failed or timed out")
+                )
+            else:
+                results.append(Resolution.confirmed_absent())
+        return results
 
-        for chrom, group in self._iter_groups(uncached_variants):
+    def _fetch_population_groups(
+        self,
+        pending: list[_VariantKey],
+        resolved: dict[_VariantKey, _PopulationMap],
+    ) -> list[_VariantKey]:
+        """Range-query population maps for ``pending``; return what failed.
+
+        Every variant of a group whose query completed is written to
+        ``resolved`` (an empty map for a confirmed absence) and to the cache,
+        group by group, so an interrupted run resumes from the last completed
+        group. Variants of a failed group are returned and not cached: an
+        empty result from a failed fetch is not a confirmed absence.
+        """
+        failed: list[_VariantKey] = []
+        for chrom, group in self._iter_groups(pending):
             fetch_ok, group_maps = self._query_range_populations(chrom, group)
-
-            # Query genomes fallback for variants unobserved in exomes
-            unresolved: set[_VariantKey] = set()
-            if fetch_ok and self._genomes_url_template is not None:
-                missing_variants = [v for v in group if not group_maps.get(v)]
-                if missing_variants:
-                    g_fetch_ok, g_maps = self._query_range_populations(
-                        chrom, missing_variants, is_genomes=True
-                    )
-                    if g_fetch_ok:
-                        for v, af_map in g_maps.items():
-                            if af_map:
-                                group_maps[v] = af_map
-                    else:
-                        # The genomes query failed, so these variants are not
-                        # confirmed absent. Leave them out of the cache so the
-                        # next run queries them again, but use any result
-                        # another caller stored in the meantime.
-                        unresolved = set(missing_variants)
-                        stored = self._cache.get_population_batch(
-                            self._population_source_id, missing_variants
-                        )
-                        for variant, af_map in zip(
-                            missing_variants, stored, strict=True
-                        ):
-                            if af_map:
-                                group_maps[variant] = af_map
-                                unresolved.discard(variant)
-
-            for variant, af_map in group_maps.items():
-                for idx in indices_by_variant.get(variant, ()):
-                    results[idx] = af_map
-
-            # Only cache when the range query actually completed. A failed or
-            # timed-out fetch returns no maps, which is indistinguishable from a
-            # genuine absence by result alone — caching it as an empty map under
-            # clinical pinning (cache_ttl_days=-1) would permanently record a
-            # transiently-unreachable variant as confirmed-absent and never
-            # re-query it, silently suppressing frequency evidence. Persist a
-            # confirmed absence (empty map) only on a successful query.
             if not fetch_ok:
+                failed.extend(group)
                 continue
-            group_entries: list[tuple[str, int, str, str, dict[str, float]]] = []
+
+            unresolved: set[_VariantKey] = set()
+            missing_variants = [v for v in group if not group_maps.get(v)]
+            if missing_variants and self._genomes_url_template is not None:
+                g_fetch_ok, g_maps = self._query_range_populations(
+                    chrom, missing_variants, is_genomes=True
+                )
+                if g_fetch_ok:
+                    group_maps.update({v: m for v, m in g_maps.items() if m})
+                else:
+                    # Not confirmed absent. Use any result another caller
+                    # stored in the meantime and retry the rest.
+                    unresolved = set(missing_variants)
+                    stored = self._cache.get_population_batch(
+                        self._population_source_id, missing_variants
+                    )
+                    for variant, af_map in zip(missing_variants, stored, strict=True):
+                        if af_map:
+                            group_maps[variant] = af_map
+                            unresolved.discard(variant)
+
+            entries: list[tuple[str, int, str, str, _PopulationMap]] = []
             for variant in group:
                 if variant in unresolved:
+                    failed.append(variant)
                     continue
-                chrom_g, pos_g, ref_g, alt_g = variant
-                group_entries.append(
-                    (chrom_g, pos_g, ref_g, alt_g, group_maps.get(variant, {}))
-                )
-            self._cache.put_population_batch(self._population_source_id, group_entries)
+                af_map = group_maps.get(variant, {})
+                resolved[variant] = af_map
+                entries.append((*variant, af_map))
+            if entries:
+                self._cache.put_population_batch(self._population_source_id, entries)
+        return failed
 
-        return results
+    def _run_with_deferred_retries(
+        self,
+        variants: list[_VariantKey],
+        run_pass: Callable[[list[_VariantKey]], list[_VariantKey]],
+        kind: str,
+    ) -> list[_VariantKey]:
+        """Run ``run_pass`` and retry what it returns in deferred passes.
+
+        A remote outage can outlast the per-query retries in
+        ``_fetch_records``, which back off for seconds. Deferred passes wait
+        ``deferred_retry_delay`` seconds, long enough for the circuit breaker
+        to allow a probe, and retry only the variants that failed. Variants
+        on a chromosome the release has no file for are not retried. Returns
+        the variants still failed after the last pass, each logged at WARNING
+        by count.
+        """
+        pending = run_pass(variants) if variants else []
+        not_in_release: list[_VariantKey] = []
+        passes = self._config.deferred_retry_passes
+        for attempt in range(1, passes + 1):
+            not_in_release.extend(v for v in pending if self._is_unavailable(v[0]))
+            pending = [v for v in pending if not self._is_unavailable(v[0])]
+            if not pending:
+                break
+            logger.warning(
+                "Retrying %d remote gnomAD %s lookups in %.0fs (deferred pass %d/%d)",
+                len(pending),
+                kind,
+                self._config.deferred_retry_delay,
+                attempt,
+                passes,
+            )
+            time.sleep(self._config.deferred_retry_delay)
+            pending = run_pass(pending)
+        if not_in_release:
+            chroms = sorted({v[0] for v in not_in_release})
+            logger.warning(
+                "%d remote gnomAD %s lookups are on chromosomes with no file in "
+                "the release (%s) and are reported as lookup_failed",
+                len(not_in_release),
+                kind,
+                ", ".join(chroms),
+            )
+        if pending:
+            logger.warning(
+                "%d remote gnomAD %s lookups failed and are reported as "
+                "lookup_failed; they will be queried again on the next run",
+                len(pending),
+                kind,
+            )
+        return not_in_release + pending
+
+    def _breaker_blocks(self, count: int, kind: str) -> bool:
+        """True, with a WARNING, when the open circuit breaker skips a pass."""
+        if not self._breaker.is_open:
+            return False
+        logger.warning(
+            "Circuit breaker open after repeated remote failures; deferring %d "
+            "gnomAD %s lookups",
+            count,
+            kind,
+        )
+        return True
+
+    def _is_unavailable(self, chrom: str) -> bool:
+        """True when a file for ``chrom`` never opened in this run."""
+        return (chrom, False) in self._unavailable_chroms or (
+            chrom,
+            True,
+        ) in self._unavailable_chroms
 
     def _query_range_populations(
         self,
@@ -427,6 +528,38 @@ class RemoteTabixGnomAD:
         """Cache id for per-population maps, versioned by the fields they hold."""
         return f"{self._source_id}|{_POPULATION_CACHE_VERSION}"
 
+    def uncached_variants(self, variants: list[_VariantKey]) -> list[_VariantKey]:
+        """Variants with no completed lookup in the cache, in input order.
+
+        A variant counts as looked up when the cache holds both its global
+        result (a frequency or a confirmed absence) and its population map
+        (possibly empty, for a confirmed absence). Failed lookups are never
+        cached, so this lists exactly the variants a run could not resolve.
+        Makes no network request.
+        """
+        if not variants:
+            return []
+        scores = self._cache.get_batch(self._source_id, variants)
+        absent = self._cache.get_absent_batch(self._source_id, variants)
+        maps = self._cache.get_population_batch(self._population_source_id, variants)
+        return [
+            variant
+            for variant, score, is_absent, af_map in zip(
+                variants, scores, absent, maps, strict=True
+            )
+            if (score is None and not is_absent) or af_map is None
+        ]
+
+    @property
+    def frequency_lookup_failures(self) -> int:
+        """Variants whose global-frequency lookup failed in this run."""
+        return self._frequency_lookup_failures
+
+    @property
+    def population_lookup_failures(self) -> int:
+        """Variants whose population-map lookup failed in this run."""
+        return self._population_lookup_failures
+
     @property
     def network_fetches(self) -> int:
         """Count of variants fetched from the remote server."""
@@ -443,32 +576,37 @@ class RemoteTabixGnomAD:
 
     def _query_remote_batched(
         self, variants: list[_VariantKey]
-    ) -> tuple[dict[_VariantKey, float], list[_VariantKey]]:
+    ) -> tuple[dict[_VariantKey, float], list[_VariantKey], list[_VariantKey]]:
         """Group variants by chromosome, batch by window, query remote.
 
-        Returns a (results, confirmed_absent) pair. confirmed_absent lists the
+        Returns (results, confirmed_absent, failed). confirmed_absent lists the
         variants a successful range query did not find, so the caller can record
-        them as cache hits rather than re-querying every run. A group whose fetch
-        failed contributes nothing to either collection, so a transient failure
-        is never mistaken for an absence.
+        them as cache hits rather than re-querying every run. failed lists the
+        variants of a group whose fetch failed, including those whose genomes
+        fallback failed, so a transient failure is never mistaken for an
+        absence.
         """
         results: dict[_VariantKey, float] = {}
         confirmed_absent: list[_VariantKey] = []
+        failed: list[_VariantKey] = []
         for chrom, group in self._iter_groups(variants):
             fetch_ok, group_results = self._query_range(chrom, group)
             results.update(group_results)
-            if fetch_ok:
-                absent = [v for v in group if v not in group_results]
-                if self._genomes_url_template is not None and absent:
-                    g_fetch_ok, g_results = self._query_range(
-                        chrom, absent, is_genomes=True
-                    )
-                    results.update(g_results)
-                    if g_fetch_ok:
-                        confirmed_absent.extend(v for v in absent if v not in g_results)
-                else:
-                    confirmed_absent.extend(absent)
-        return results, confirmed_absent
+            if not fetch_ok:
+                failed.extend(group)
+                continue
+            absent = [v for v in group if v not in group_results]
+            if self._genomes_url_template is None or not absent:
+                confirmed_absent.extend(absent)
+                continue
+            g_fetch_ok, g_results = self._query_range(chrom, absent, is_genomes=True)
+            results.update(g_results)
+            unfound = [v for v in absent if v not in g_results]
+            if g_fetch_ok:
+                confirmed_absent.extend(unfound)
+            else:
+                failed.extend(unfound)
+        return results, confirmed_absent, failed
 
     def _iter_groups(
         self, variants: list[_VariantKey]
@@ -599,6 +737,8 @@ class RemoteTabixGnomAD:
             except (OSError, ValueError, pysam.utils.SamtoolsError) as exc:
                 if attempt == max_retries:
                     self._breaker.record_failure()
+                    if (chrom, is_genomes) not in self._opened_chroms:
+                        self._unavailable_chroms.add((chrom, is_genomes))
                     logger.warning(
                         "Remote gnomAD open exhausted retries for %s: %s",
                         chrom,
@@ -853,6 +993,7 @@ class RemoteTabixGnomAD:
             pool.shutdown(wait=False, cancel_futures=True)
 
         handles[chrom] = handle
+        self._opened_chroms.add((chrom, is_genomes))
         return handle
 
     def _detach_chrom_connection(

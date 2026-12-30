@@ -19,6 +19,7 @@ def _backend(tmp_path: Path, preset: str = "gnomad-v4-grch38") -> RemoteTabixGno
         gnomad_remote_url=preset,
         cache_path=tmp_path / "remote_cache.db",
         cache_ttl_days=-1,
+        deferred_retry_delay=0,
     )
     return RemoteTabixGnomAD(config)
 

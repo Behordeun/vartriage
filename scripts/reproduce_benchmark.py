@@ -20,6 +20,7 @@ does not match the lock, 3 when the metrics differ from the expected values.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import importlib.util
 import json
@@ -44,12 +45,14 @@ EXIT_OK = 0
 EXIT_USAGE = 1
 EXIT_HASH_MISMATCH = 2
 EXIT_METRIC_MISMATCH = 3
+EXIT_INCOMPLETE_LOOKUPS = 4
 
 HASH_CHUNK_BYTES = 8 * 1024 * 1024
 TRUTH_BUILD_TIMEOUT_SECONDS = 3600
 
-# Counts must match exactly. The pipeline is deterministic for fixed inputs,
-# so a one-variant difference is a real change in behaviour.
+# Counts must match exactly. The pipeline is deterministic for fixed inputs
+# once every remote lookup has completed, which the run checks before
+# comparing, so a one-variant difference is then a real change in behaviour.
 EXACT_FIELDS: tuple[str, ...] = (
     "truth_total",
     "matched",
@@ -60,6 +63,10 @@ EXACT_FIELDS: tuple[str, ...] = (
     "vus_tier",
     "by_consequence",
 )
+
+# The pinned gnomAD v4.1.1 release has no mitochondrial VCF, so these variants
+# never get a remote lookup and are left out of the completeness check.
+CHROMOSOMES_WITHOUT_GNOMAD_FILE: frozenset[str] = frozenset({"chrM", "chrMT", "MT"})
 
 TRACKED_PACKAGES: tuple[str, ...] = (
     "vartriage",
@@ -308,6 +315,42 @@ def run_benchmark_cli(
     return int(run_benchmark.main(argv))
 
 
+def unresolved_remote_lookups(
+    lock: dict[str, Any],
+    truth_dir: Path,
+    remote_cache: Path,
+    spec: BenchmarkSpec,
+) -> int:
+    """Count truth variants without a completed remote gnomAD lookup.
+
+    A remote query that fails, even after the deferred retries, is never
+    cached, so a variant absent from the run's cache is one whose population
+    data or global frequency is missing from the figures. Reads the cache
+    only; makes no network request.
+    """
+    from vartriage.remote.config import RemoteTabixConfig
+    from vartriage.remote.gnomad import RemoteTabixGnomAD
+
+    labels = truth_dir / lock[spec.truth_key]["truth_labels"]["file"]
+    with labels.open(encoding="utf-8", newline="") as handle:
+        variants = [
+            (row["chrom"], int(row["pos"]), row["ref"], row["alt"])
+            for row in csv.DictReader(handle, delimiter="\t")
+            if row["chrom"] not in CHROMOSOMES_WITHOUT_GNOMAD_FILE
+        ]
+    backend = RemoteTabixGnomAD(
+        RemoteTabixConfig(
+            gnomad_remote_url=lock["remote"]["gnomad_preset"],
+            cache_path=remote_cache,
+            cache_ttl_days=-1,
+        )
+    )
+    try:
+        return len(backend.uncached_variants(variants))
+    finally:
+        backend.close()
+
+
 def compare_with_expected(
     observed: dict[str, Any], expected: dict[str, Any]
 ) -> list[str]:
@@ -331,6 +374,7 @@ def write_manifest(
     expected_path: Path | None,
     remote_cache: Path,
     cache_started_empty: bool,
+    unresolved_lookups: int,
 ) -> None:
     """Write the reproducibility manifest next to the metrics file."""
     manifest = {
@@ -354,6 +398,7 @@ def write_manifest(
         "run_seconds": round(seconds, 1),
         "remote_cache": str(remote_cache),
         "remote_cache_started_empty": cache_started_empty,
+        "unresolved_remote_lookups": unresolved_lookups,
     }
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
@@ -430,6 +475,9 @@ def command_run(args: argparse.Namespace) -> int:
     if status != 0:
         return EXIT_USAGE
 
+    unresolved = unresolved_remote_lookups(
+        lock, args.truth_dir, remote_cache, args.spec
+    )
     observed = load_json(metrics_path)
     differences: list[str] | None = None
     expected_path: Path | None = None
@@ -447,8 +495,17 @@ def command_run(args: argparse.Namespace) -> int:
         expected_path=expected_path,
         remote_cache=remote_cache,
         cache_started_empty=cache_started_empty,
+        unresolved_lookups=unresolved,
     )
     print(f"Wrote {metrics_path} and {manifest_path}")
+
+    if unresolved:
+        print(
+            f"error: {unresolved} truth variants have no completed remote gnomAD "
+            "lookup, so these figures are incomplete. Rerun with the same "
+            "--out-dir (or --remote-cache) to query only those variants again."
+        )
+        return EXIT_INCOMPLETE_LOOKUPS
 
     if differences:
         print("Metrics differ from the expected values:")

@@ -130,6 +130,7 @@ _PM4_CONSEQUENCES: frozenset[FunctionalConsequence] = frozenset(
 )
 
 _MISSING_SOURCE_GNOMAD = "gnomAD"
+_MISSING_SOURCE_GNOMAD_POPULATIONS = "gnomAD_populations"
 _MISSING_SOURCE_GNOMAD_CONSTRAINT = "gnomAD_constraint"
 _REPEAT_INFO_KEYS = frozenset(
     {"repeat", "in_repeat", "repetitive", "simple_repeat", "str", "rmsk"}
@@ -665,6 +666,12 @@ class ACMGClassifier:
 
         if annotated.frequency_state is ResolutionState.LOOKUP_FAILED:
             missing_sources.add(_MISSING_SOURCE_GNOMAD)
+            return
+
+        # PM2 needs rarity in every population. When the population lookup
+        # failed, the global frequency alone cannot show that.
+        if annotated.population_frequency_state is ResolutionState.LOOKUP_FAILED:
+            missing_sources.add(_MISSING_SOURCE_GNOMAD_POPULATIONS)
             return
 
         is_confirmed_absent = (

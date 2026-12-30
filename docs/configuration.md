@@ -363,6 +363,8 @@ Remote tabix scoring configuration. Queries CADD and gnomAD scores from public H
 | `read_timeout` | `float` | `30.0` | Per-query read timeout (seconds) |
 | `max_retries` | `int` | `3` | Retry attempts for transient failures (5xx, timeout) |
 | `batch_window_bp` | `int` | `10_000` | Variants within this window (bp) are grouped into one range query |
+| `deferred_retry_passes` | `int` | `2` | Extra passes over the ranges that still failed at the end of a batch, before their variants are reported as `lookup_failed`. 0 disables them |
+| `deferred_retry_delay` | `float` | `45.0` | Seconds to wait before each deferred pass; longer than the circuit breaker's 30-second recovery period |
 
 ```python
 from vartriage.remote.config import RemoteTabixConfig
