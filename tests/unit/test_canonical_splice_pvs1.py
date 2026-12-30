@@ -1,4 +1,8 @@
-"""PVS1 for canonical +/-1 and +/-2 splice-site variants."""
+"""PVS1 for canonical +/-1 and +/-2 splice-site variants.
+
+These tests cover the null-variant rule, which applies when the exon-skipping
+decision tree is switched off. The tree has its own tests.
+"""
 
 from __future__ import annotations
 
@@ -62,7 +66,11 @@ def test_index_ignores_other_genes_and_chromosomes() -> None:
 
 
 def test_canonical_splice_in_lof_gene_gets_very_strong_pvs1_without_spliceai() -> None:
-    classifier = ACMGClassifier(nmd_lookup=_index(), lof_gene_list=frozenset({"GENE"}))
+    classifier = ACMGClassifier(
+        nmd_lookup=_index(),
+        lof_gene_list=frozenset({"GENE"}),
+        splice_decision_tree=False,
+    )
 
     tags = _tags(classifier, _splice(101, spliceai=None))
 
@@ -116,7 +124,11 @@ def test_every_canonical_position_keeps_very_strong_pvs1_next_to_the_last_exon(
     # The intron here borders the last exon, which the nonsense and frameshift
     # path would downgrade for NMD escape. The canonical rule applies no NMD
     # downgrade, so both ends of the intron must get the same strength.
-    classifier = ACMGClassifier(nmd_lookup=_index(), lof_gene_list=frozenset({"GENE"}))
+    classifier = ACMGClassifier(
+        nmd_lookup=_index(),
+        lof_gene_list=frozenset({"GENE"}),
+        splice_decision_tree=False,
+    )
 
     tags = _tags(classifier, _splice(pos, spliceai=None))
 

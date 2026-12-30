@@ -17,7 +17,7 @@ All samples use synthetic variant data. Patient identifiers are fictional.
 
 - `prioritization_score`: the maximum of the available REVEL, SpliceAI and CADD Phred/99 (capped at 1.0) scores; the variant consequence is not used. Recommended for triage.
 - `composite_rank`: legacy weighted average. Deprecated, no removal version set.
-- `evidence_tags`: ACMG criteria the classifier emits (PVS1, PS1, PM1, PM2, PM4, PM5, PP3, PP5, BA1, BS1, BS2, BP1, BP3, BP4, BP7, plus the strength-modulated PVS1_Strong, PP3_Moderate, PP3_Strong, PP5_Strong, BP4_Moderate).
+- `evidence_tags`: ACMG criteria the classifier emits (PVS1, PS1, PM1, PM2, PM4, PM5, PP3, PP5, BA1, BS1, BS2, BP1, BP3, BP4, BP7, plus the strength-modulated PVS1_Strong, PVS1_Moderate, PP3_Moderate, PP3_Strong, PP5_Strong, BP4_Moderate).
 - `acmg_classification`: final 5-tier call (Pathogenic, Likely_Pathogenic, VUS, Likely_Benign, Benign)
 
 ---

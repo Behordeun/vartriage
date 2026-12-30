@@ -316,8 +316,9 @@ Pathogenic criteria:
 
 | Tag | Strength | Condition |
 | ----- | ---------- | ----------- |
-| PVS1 | Very Strong | Nonsense, frameshift or canonical +/-1/2 splice variant in a gene with an established LoF mechanism (ClinGen-curated set), or another splice-site window variant with SpliceAI > 0.8 |
-| PVS1_Strong | Strong | PVS1 downgraded: gene not on the curated LoF-mechanism set, or the null variant escapes NMD (last exon, within 50 nt of the final junction, or single-exon gene) |
+| PVS1 | Very Strong | Nonsense or frameshift in a gene with an established LoF mechanism (ClinGen-curated set); canonical +/-1/2 splice variant in such a gene whose exon skip shifts the frame and can trigger NMD; or another splice-site window variant with SpliceAI > 0.8 |
+| PVS1_Strong | Strong | PVS1 downgraded: gene not on the curated LoF-mechanism set, or the null variant escapes NMD (last exon, within 50 nt of the final junction, or single-exon gene). Also a canonical splice variant whose exon skip removes more than 10% of the protein |
+| PVS1_Moderate | Moderate | Canonical splice variant whose exon skip removes 10% or less of the protein, or skips the start-codon exon |
 | PS1 | Strong | Same amino acid change as established ClinVar Pathogenic, via different nucleotide (requires protein index + codon resolution) |
 | PM1 | Moderate | Missense in a critical functional domain (missense constraint region, gnomAD mis_z > 3.09) |
 | PM2 | Supporting | All population AFs < 0.0001, or confirmed absent from gnomAD (population-specific when available; unconsulted data never triggers PM2) |
