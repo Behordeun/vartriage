@@ -47,11 +47,11 @@ Reference files are cached after first parse. Subsequent runs load from cache in
 
 | Metric | Value | 95% CI | n |
 | --- | --- | --- | --- |
-| PPV (P/LP calls against expert P/LP and B/LB) | 0.999 | [0.998, 0.999] | 6,878 |
-| PPV counting P/LP calls on expert VUS as unsupported | 0.983 | [0.980, 0.986] | 6,987 |
-| Overall pathogenic sensitivity | 0.548 | [0.539, 0.556] | 12,545 |
-| Frameshift sensitivity | 0.866 | [0.856, 0.875] | 5,409 |
-| Nonsense sensitivity | 0.781 | [0.763, 0.799] | 2,046 |
+| PPV (P/LP calls against expert P/LP and B/LB) | 0.999 | [0.998, 0.999] | 6,831 |
+| PPV counting P/LP calls on expert VUS as unsupported | 0.984 | [0.981, 0.987] | 6,933 |
+| Overall pathogenic sensitivity | 0.544 | [0.535, 0.553] | 12,545 |
+| Frameshift sensitivity | 0.861 | [0.851, 0.870] | 5,409 |
+| Nonsense sensitivity | 0.772 | [0.753, 0.789] | 2,046 |
 | Missense sensitivity | 0.062 | [0.054, 0.070] | 3,248 |
 | Splice-site sensitivity | 0.285 | [0.262, 0.310] | 1,361 |
 | Specificity | 0.996 | [0.993, 0.998] | 2,248 |
@@ -62,10 +62,10 @@ All intervals are 95% Wilson score intervals. The run leaves out SpliceAI (its s
 
 VarTriage is a research-use computational triage pre-filter and VUS stratifier, not a diagnostic classifier.
 
-- **High precision.** 8 of 6,878 P/LP calls land on an expert B/LB variant. Counting the 109 P/LP calls on expert VUS as unsupported gives a PPV of 0.983.
+- **High precision.** 8 of 6,831 P/LP calls land on an expert B/LB variant. Counting the 102 P/LP calls on expert VUS as unsupported gives a PPV of 0.984.
 - **Missense ceiling.** Under the ClinGen SVI point system, PP3 at Strong (+4) plus PM2 at Supporting (+1) reaches +5, which is a VUS. Likely Pathogenic needs +6, so a missense variant needs another criterion. In this run only PM1 can supply it, which is why missense sensitivity is 0.062.
-- **Null variants.** Frameshift and nonsense variants in genes with an established loss-of-function mechanism earn PVS1 at Very Strong (+8) and carry most of the true positives. A canonical splice-site variant earns Very Strong only when its exon skip shifts the reading frame; smaller in-frame skips get PVS1 at Moderate or Strong and stay VUS without other evidence.
-- **Expert VUS.** 90.1% of expert VUS stay VUS.
+- **Null variants.** Frameshift and nonsense variants in genes with an established loss-of-function mechanism earn PVS1 at Very Strong (+8) and carry most of the true positives. One that escapes nonsense-mediated decay (in the last exon, or within 50 coding bases of the last exon-exon junction) gets Strong instead and needs other evidence to reach Likely Pathogenic. A canonical splice-site variant earns Very Strong only when its exon skip shifts the reading frame; smaller in-frame skips get PVS1 at Moderate or Strong and stay VUS without other evidence.
+- **Expert VUS.** 90.2% of expert VUS stay VUS.
 
 See [the validation guide](docs/validation.md) for the full breakdown by consequence, the Stage 3 benchmark and the historical runs.
 

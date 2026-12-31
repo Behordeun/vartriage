@@ -550,14 +550,17 @@ class ACMGClassifier:
             return resolved
 
         v = variant.annotated.variant
-        zone = self._nmd_lookup.escape_zone(gene_name, v.chrom, v.pos)
+        # The zone works in 0-based coordinates. For an indel the VCF anchor
+        # base is unchanged, so the first changed base is the one tested.
+        first_changed, _ = _changed_reference_span(v.pos, v.ref, v.alt)
+        zone = self._nmd_lookup.escape_zone(gene_name, v.chrom, first_changed)
         if zone is None:
             return resolved
 
         if (
             zone.is_single_exon
-            or zone.is_in_last_exon(v.pos)
-            or zone.is_near_last_junction(v.pos, margin=50)
+            or zone.is_in_last_exon(first_changed)
+            or zone.is_near_last_junction(first_changed, margin=50)
         ):
             return EvidenceTag.PVS1_STRONG
         return resolved
