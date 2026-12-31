@@ -28,25 +28,45 @@ class NMDEscapeZone:
     nt of the final exon-exon junction, or in a single-exon gene.
 
     Coordinates are 0-based genomic; ``last_exon`` is half-open.
+    ``upstream_exons`` holds the other CDS exons ordered outward from the
+    final junction (penultimate exon first), so distances before the
+    junction are counted in coding bases rather than across introns.
     """
 
     is_single_exon: bool
     last_exon_start: int
     last_exon_end: int
     last_junction_pos: int
+    is_minus_strand: bool = False
+    upstream_exons: tuple[CDSExon, ...] = ()
 
     def is_in_last_exon(self, pos: int) -> bool:
         """True if a 0-based genomic position falls in the last CDS exon."""
         return self.last_exon_start <= pos < self.last_exon_end
 
     def is_near_last_junction(self, pos: int, margin: int = 50) -> bool:
-        """True if a position is within ``margin`` nt of the final junction.
+        """True if a 0-based position is within ``margin`` nt of the final junction.
 
-        The NMD-escape rule covers the last 50 nt before the final
-        exon-exon junction, so a variant on either side of the junction
-        within the margin escapes decay.
+        Distance is measured along the CDS. Upstream of the junction it is
+        the number of coding bases from ``pos`` to the junction, ``pos``
+        included, so the last base of the penultimate exon is 1 nt away and
+        a short penultimate exon carries the window into the exon before it.
+        A stop codon that close to the last junction escapes decay. Inside
+        the last exon the distance is counted from the junction base.
         """
-        return abs(pos - self.last_junction_pos) <= margin
+        if self.is_in_last_exon(pos):
+            return abs(pos - self.last_junction_pos) <= margin
+        distance = 0
+        for exon in self.upstream_exons:
+            if exon.start <= pos < exon.end:
+                within = (
+                    pos - exon.start + 1 if self.is_minus_strand else exon.end - pos
+                )
+                return distance + within <= margin
+            distance += exon.end - exon.start
+            if distance >= margin:
+                return False
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,20 +285,25 @@ class TranscriptCDS:
 
         is_single = len(self.cds_exons) == 1
 
-        if self.strand == "-":
+        is_minus = self.strand == "-"
+        if is_minus:
             last_exon = self.cds_exons[0]
             # Transcription reads high->low; the junction is the 3' (high) end.
             junction = last_exon.end - 1
+            upstream = tuple(self.cds_exons[1:])
         else:
             last_exon = self.cds_exons[-1]
             # Transcription reads low->high; the junction is the 5' (low) end.
             junction = last_exon.start
+            upstream = tuple(reversed(self.cds_exons[:-1]))
 
         return NMDEscapeZone(
             is_single_exon=is_single,
             last_exon_start=last_exon.start,
             last_exon_end=last_exon.end,
             last_junction_pos=junction,
+            is_minus_strand=is_minus,
+            upstream_exons=upstream,
         )
 
 

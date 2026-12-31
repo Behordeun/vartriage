@@ -8,13 +8,13 @@
       "value": 0.9988,
       "ci_low": 0.9977,
       "ci_high": 0.9994,
-      "n": 6878,
+      "n": 6831,
       "underpowered": false
     },
     "sensitivity": {
-      "value": 0.5476,
-      "ci_low": 0.5389,
-      "ci_high": 0.5563,
+      "value": 0.5439,
+      "ci_low": 0.5352,
+      "ci_high": 0.5526,
       "n": 12545,
       "underpowered": false
     },
@@ -26,20 +26,20 @@
       "underpowered": false
     },
     "npv": {
-      "value": 0.283,
-      "ci_low": 0.2732,
-      "ci_high": 0.293,
-      "n": 7915,
+      "value": 0.2813,
+      "ci_low": 0.2716,
+      "ci_high": 0.2913,
+      "n": 7962,
       "underpowered": false
     }
   },
-  "cohen_kappa": 0.1197,
+  "cohen_kappa": 0.1196,
   "counts": {
-    "tp": 6870,
+    "tp": 6823,
     "fp": 8,
     "tn": 2240,
-    "fn": 5675,
-    "vus_on_positive": 5647,
+    "fn": 5722,
+    "vus_on_positive": 5694,
     "vus_on_negative": 3373
   },
   "confusion": {
@@ -51,16 +51,16 @@
       "Benign": 0
     },
     "Likely_Pathogenic": {
-      "Pathogenic": 6861,
+      "Pathogenic": 6814,
       "Likely_Pathogenic": 0,
-      "VUS": 104,
+      "VUS": 97,
       "Likely_Benign": 0,
       "Benign": 8
     },
     "VUS": {
-      "Pathogenic": 5647,
+      "Pathogenic": 5694,
       "Likely_Pathogenic": 0,
-      "VUS": 3555,
+      "VUS": 3562,
       "Likely_Benign": 0,
       "Benign": 3373
     },
@@ -81,24 +81,24 @@
   },
   "vus_tier": {
     "expert_vus_matched": 3947,
-    "called_p_lp": 109,
-    "called_vus": 3555,
+    "called_p_lp": 102,
+    "called_vus": 3562,
     "called_b_lb": 283,
     "ppv_counting_vus_as_unsupported": {
-      "value": 0.9833,
-      "ci_low": 0.98,
-      "ci_high": 0.986,
-      "n": 6987
+      "value": 0.9841,
+      "ci_low": 0.9809,
+      "ci_high": 0.9868,
+      "n": 6933
     },
-    "cohen_kappa_3tier": 0.3807
+    "cohen_kappa_3tier": 0.3789
   },
   "by_consequence": {
     "Frameshift": {
       "expert_p_lp": 5409,
       "sensitivity": {
-        "value": 0.8658,
-        "ci_low": 0.8564,
-        "ci_high": 0.8746,
+        "value": 0.8608,
+        "ci_low": 0.8513,
+        "ci_high": 0.8698,
         "n": 5409
       },
       "expert_b_lb": 7,
@@ -109,7 +109,7 @@
         "n": 7
       },
       "expert_vus": 87,
-      "vus_called_p_lp": 14
+      "vus_called_p_lp": 10
     },
     "In_Frame_Deletion": {
       "expert_p_lp": 110,
@@ -186,9 +186,9 @@
     "Nonsense": {
       "expert_p_lp": 2046,
       "sensitivity": {
-        "value": 0.7815,
-        "ci_low": 0.7631,
-        "ci_high": 0.7989,
+        "value": 0.7717,
+        "ci_low": 0.7531,
+        "ci_high": 0.7894,
         "n": 2046
       },
       "expert_b_lb": 9,
@@ -199,7 +199,7 @@
         "n": 9
       },
       "expert_vus": 65,
-      "vus_called_p_lp": 19
+      "vus_called_p_lp": 16
     },
     "Splice_Site": {
       "expert_p_lp": 1361,
