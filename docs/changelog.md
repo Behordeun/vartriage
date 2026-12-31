@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-31
+
 ### Added
 
 - **Reproducible eRepo benchmark**: `scripts/reproduce_benchmark.py --benchmark erepo` runs a 22,113-variant ClinVar expert-panel benchmark from the same pinned inputs as Stage 3 and compares every count with `validation/expected_erepo.json`. The truth set is the Stage 3 set plus the 3,947 expert-panel VUS assertions, committed under `validation/erepo_truth_set/` and rebuilt byte for byte by `rebuild-truth --benchmark erepo`. Two runs from an empty gnomAD cache gave identical results.
