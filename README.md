@@ -15,7 +15,7 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 **Why use it:**
 
 - Single Python package, no Java/Perl/Spark dependencies
-- Streams the input VCF; an exome of 26,895 variants classifies in under a minute without a frequency source, at a peak of 6.1 GB RAM with a tabix-indexed REVEL table and 14.3 GB when the plain REVEL TSV is loaded into memory ([runtime and memory](docs/validation.md#runtime-and-memory))
+- Streams the input VCF; an exome of 26,895 variants classifies in 21 seconds without a frequency source, at a peak of 1.4 GB RAM with a tabix-indexed REVEL table, so it runs on an 8 GB machine. The first run on a new GTF builds its cache and peaks at 6.6 GB, and loading the plain REVEL TSV into memory raises the peak to 10.6 GB ([runtime and memory](docs/validation.md#runtime-and-memory))
 - Codon-level consequence calling with reference FASTA (correct missense vs synonymous)
 - Benign + pathogenic ACMG criteria (ClinGen-calibrated, including benign BP1, BP3, BP4, BP7, BS1, BS2, BA1): classifies variants across all 5 tiers
 - ClinGen SVI point-system combining (Tavtigian et al. 2018, 2020): signed points summed per variant and mapped through the Tavtigian threshold ladder; opposing evidence nets by arithmetic
