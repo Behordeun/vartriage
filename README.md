@@ -285,7 +285,9 @@ See [Quality Control Guide](https://github.com/Behordeun/vartriage/blob/main/doc
 
 ### Remote tabix scoring
 
-Query CADD and gnomAD scores from public servers via HTTP byte-range requests. No local download of the 80+ GB CADD file or 15+ GB gnomAD required. A first remote gnomAD run is bound by the network, about 1.2 seconds per variant in the measured run, and later runs read the local cache. That suits gene panels and repeat runs; for a first run on an exome or genome, use a local gnomAD copy ([runtime and memory](docs/validation.md#runtime-and-memory)):
+Query CADD and gnomAD scores from public servers via HTTP byte-range requests. No local download of the 80+ GB CADD file or 15+ GB gnomAD required. A first remote gnomAD run is bound by the network, about 1.2 seconds per variant in the measured run, and later runs read the local cache. That suits gene panels and repeat runs; for a first run on an exome or genome, use a local gnomAD copy ([runtime and memory](docs/validation.md#runtime-and-memory)).
+
+Remote lookups are not private. The server sees which byte ranges of its files are read, and those map to the genomic regions around the queried variants. API mode sends the variants themselves to the Ensembl, NCBI and gnomAD APIs. When the regions in a sample must not leave your network, use local reference files:
 
 ```bash
 # CADD scores via remote tabix (named preset)
