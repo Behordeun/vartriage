@@ -7,6 +7,9 @@ dependencies. Uses only the Python standard library plus core package models.
 The reference file format is TSV with columns:
     chrom, pos, ref, alt, clinical_significance
 
+A header row may name an optional ``review_status`` column, holding the
+ClinVar review status of each record. When present, PP5 strength follows it.
+
 Clinical significance string values map to ClinVarAssertion enum members:
     "Pathogenic"           -> ClinVarAssertion.PATHOGENIC
     "Likely pathogenic"    -> ClinVarAssertion.LIKELY_PATHOGENIC
@@ -21,7 +24,28 @@ from pathlib import Path
 
 from vartriage._internal.path_safety import resolve_path
 from vartriage.io.exceptions import ReferenceFileError
-from vartriage.models.variant import ClinVarAssertion
+from vartriage.models.variant import ClinVarAssertion, ClinVarReviewStatus
+
+REVIEW_STATUS_COLUMN = "review_status"
+
+# Keys are ClinVar review-status strings normalized by _normalize_review_status,
+# which folds the variant_summary spelling ("criteria provided, single
+# submitter") and the VCF CLNREVSTAT spelling ("criteria_provided,_single_
+# submitter") to one form. A practice guideline ranks above an expert panel
+# (four review stars against three), so it takes the expert-panel strength.
+_REVIEW_STATUS_MAP: dict[str, ClinVarReviewStatus] = {
+    "practice_guideline": ClinVarReviewStatus.EXPERT_PANEL,
+    "reviewed_by_expert_panel": ClinVarReviewStatus.EXPERT_PANEL,
+    "criteria_provided_multiple_submitters_no_conflicts": (
+        ClinVarReviewStatus.MULTIPLE_NO_CONFLICTS
+    ),
+    "criteria_provided_single_submitter": ClinVarReviewStatus.SINGLE_SUBMITTER,
+    "criteria_provided_conflicting_interpretations": ClinVarReviewStatus.CONFLICTING,
+    "criteria_provided_conflicting_classifications": ClinVarReviewStatus.CONFLICTING,
+    "no_assertion_criteria_provided": ClinVarReviewStatus.NO_CRITERIA,
+    "no_classification_provided": ClinVarReviewStatus.NO_CRITERIA,
+    "no_interpretation_for_the_single_variant": ClinVarReviewStatus.NO_CRITERIA,
+}
 
 _SIGNIFICANCE_MAP: dict[str, ClinVarAssertion] = {
     "Pathogenic": ClinVarAssertion.PATHOGENIC,
@@ -40,6 +64,31 @@ _SEVERITY_RANK: dict[ClinVarAssertion, int] = {
     ClinVarAssertion.LIKELY_BENIGN: 1,
     ClinVarAssertion.VUS: 0,
 }
+
+
+def _normalize_review_status(raw: str) -> str:
+    words = raw.strip().lower().replace(",", " ").replace("_", " ").split()
+    return "_".join(words)
+
+
+def map_review_status(raw: str | None) -> ClinVarReviewStatus | None:
+    """Map a ClinVar review-status string to the tier that sets PP5 strength.
+
+    Accepts both the variant_summary spelling and the VCF CLNREVSTAT
+    spelling. Returns None for an empty or unrecognized string, which PP5
+    treats like a file without review status (Supporting).
+    """
+    if raw is None:
+        return None
+    return _REVIEW_STATUS_MAP.get(_normalize_review_status(raw))
+
+
+def review_status_column(header: list[str]) -> int | None:
+    """Index of the review_status column in a ClinVar TSV header, or None."""
+    for index, name in enumerate(header):
+        if name.strip().lower() == REVIEW_STATUS_COLUMN:
+            return index
+    return None
 
 
 def _map_significance(raw: str) -> ClinVarAssertion | None:
@@ -101,6 +150,7 @@ class DictClinVarDatabase:
 
     def __init__(self) -> None:
         self._data: dict[tuple[str, int, str, str], ClinVarAssertion] = {}
+        self._review_statuses: dict[tuple[str, int, str, str], ClinVarReviewStatus] = {}
         self._loaded: bool = False
 
     def load(self, reference_path: Path) -> None:
@@ -125,7 +175,7 @@ class DictClinVarDatabase:
             raise ReferenceFileError(f"{reference_path}: not a regular file")
 
         try:
-            self._data = self._parse_tsv(reference_path)
+            self._data, self._review_statuses = self._parse_tsv(reference_path)
         except ReferenceFileError:
             raise
         except Exception as exc:
@@ -153,10 +203,23 @@ class DictClinVarDatabase:
         """
         return [self._data.get(key) for key in variants]
 
+    def lookup_batch_review_status(
+        self, variants: list[tuple[str, int, str, str]]
+    ) -> list[ClinVarReviewStatus | None]:
+        """Batch lookup of ClinVar review status by genomic coordinate.
+
+        Returns None for a variant that is not in the file, whose review
+        status is unrecognized, or when the file has no review_status column.
+        """
+        return [self._review_statuses.get(key) for key in variants]
+
     def _parse_tsv(
         self, path: Path
-    ) -> dict[tuple[str, int, str, str], ClinVarAssertion]:
-        """Parse the ClinVar TSV reference into a lookup dictionary.
+    ) -> tuple[
+        dict[tuple[str, int, str, str], ClinVarAssertion],
+        dict[tuple[str, int, str, str], ClinVarReviewStatus],
+    ]:
+        """Parse the ClinVar TSV reference into lookup dictionaries.
 
         Parameters
         ----------
@@ -165,16 +228,19 @@ class DictClinVarDatabase:
 
         Returns
         -------
-        dict[tuple[str, int, str, str], ClinVarAssertion]
-            Mapping from (chrom, pos, ref, alt) to assertion.
+        tuple[dict, dict]
+            Mapping from (chrom, pos, ref, alt) to assertion, and to review
+            status for records whose review status is recognized. The second
+            mapping is empty when the header names no review_status column.
 
         Raises
         ------
         ReferenceFileError
-            If any line has fewer than 5 columns or contains an
-            unrecognized clinical significance value.
+            If any line has fewer than 5 columns or a non-integer position.
         """
         data: dict[tuple[str, int, str, str], ClinVarAssertion] = {}
+        reviews: dict[tuple[str, int, str, str], ClinVarReviewStatus] = {}
+        review_column: int | None = None
         path = resolve_path(path)
 
         with open(path, encoding="utf-8") as fh:
@@ -184,8 +250,8 @@ class DictClinVarDatabase:
                 if not stripped or stripped.startswith("#"):
                     continue
 
-                # Skip header line if present
                 if line_num == 1 and stripped.lower().startswith("chrom"):
+                    review_column = review_status_column(stripped.split("\t"))
                     continue
 
                 parts = stripped.split("\t")
@@ -215,6 +281,11 @@ class DictClinVarDatabase:
                     # are handled by _map_significance.
                     continue
 
-                data[(chrom, pos, ref, alt)] = assertion
+                key = (chrom, pos, ref, alt)
+                data[key] = assertion
+                if review_column is not None and review_column < len(parts):
+                    review = map_review_status(parts[review_column])
+                    if review is not None:
+                        reviews[key] = review
 
-        return data
+        return data, reviews

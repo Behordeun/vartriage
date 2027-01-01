@@ -529,10 +529,11 @@ class AnnotationEngine:
     ) -> list[ClinVarReviewStatus | None]:
         """Fetch ClinVar review status when the backend exposes it.
 
-        Only a backend loaded from the extended ClinVar format (one carrying
-        a ``review_status`` column) implements ``lookup_batch_review_status``.
-        Every other backend leaves each entry None, so PP5 falls back to its
-        single-assertion behavior with no change to existing output.
+        The shipped ClinVar backends return a status for records of a TSV
+        whose header names a ``review_status`` column, and None otherwise.
+        A backend without ``lookup_batch_review_status`` leaves every entry
+        None. With no status, PP5 keeps its single-assertion Supporting
+        strength.
         """
         empty: list[ClinVarReviewStatus | None] = [None] * len(variant_keys)
         db = self._clinvar_db

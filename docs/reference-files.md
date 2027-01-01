@@ -81,6 +81,8 @@ Clinical significance assertions. Used during annotation and ACMG classification
 | `alt` | str | Alternate allele |
 | `clinical_significance` | str | One of the accepted values below |
 
+**Optional column:** a header row may add `review_status`, holding the ClinVar review status of each record (for example `criteria provided, multiple submitters, no conflicts`). Both the `variant_summary.txt` spelling and the VCF `CLNREVSTAT` spelling (`criteria_provided,_multiple_submitters,_no_conflicts`) are accepted. When the column is present, PP5 strength follows it; see [PP5](acmg-criteria.md#pp5-supporting-or-strong). An empty or unrecognized value is treated as if the column were absent. The first five columns are always read by position, so `review_status` goes after them, and the header row must start with `chrom`.
+
 **Preferred values for `clinical_significance`:**
 
 - `Pathogenic`

@@ -11,6 +11,8 @@ optional extra).
 The reference file format is TSV with columns:
     chrom, pos, ref, alt, clinical_significance
 
+An optional ``review_status`` column, named in the header, sets PP5 strength.
+
 Clinical significance string values map to ClinVarAssertion enum members:
     "Pathogenic"           -> ClinVarAssertion.PATHOGENIC
     "Likely pathogenic"    -> ClinVarAssertion.LIKELY_PATHOGENIC
@@ -32,9 +34,17 @@ except ImportError:
     _POLARS_AVAILABLE = False
 
 from vartriage._internal.cache import try_load_cache, try_write_cache
-from vartriage.annotation.clinvar import _map_significance
+from vartriage._internal.text_files import open_text
+from vartriage.annotation.clinvar import (
+    REVIEW_STATUS_COLUMN,
+    _map_significance,
+    map_review_status,
+    review_status_column,
+)
 from vartriage.io.exceptions import ReferenceFileError
-from vartriage.models.variant import ClinVarAssertion
+from vartriage.models.variant import ClinVarAssertion, ClinVarReviewStatus
+
+_VariantKey = tuple[str, int, str, str]
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +85,8 @@ class PolarsClinVarDatabase:
                 "polars is required for PolarsClinVarDatabase. "
                 "Install with: pip install vartriage[accelerated]"
             )
-        self._data: dict[tuple[str, int, str, str], ClinVarAssertion] = {}
+        self._data: dict[_VariantKey, ClinVarAssertion] = {}
+        self._review_statuses: dict[_VariantKey, ClinVarReviewStatus] = {}
         self._loaded: bool = False
 
     def load(self, reference_path: Path) -> None:
@@ -102,33 +113,48 @@ class PolarsClinVarDatabase:
         if not reference_path.is_file():
             raise ReferenceFileError(f"{reference_path}: not a regular file")
 
-        # Try loading from pickle cache
+        # The cache holds (assertions, review statuses). A cache written by a
+        # release that stored only the assertion dict fails this shape check
+        # and the file is parsed again.
         cached = try_load_cache(reference_path)
-        if cached is not None and isinstance(cached, dict):
-            logger.info("ClinVar dict loaded from cache (%d entries)", len(cached))
-            self._data = cached
+        if (
+            isinstance(cached, tuple)
+            and len(cached) == 2
+            and all(isinstance(part, dict) for part in cached)
+        ):
+            self._data, self._review_statuses = cached
+            logger.info("ClinVar dict loaded from cache (%d entries)", len(self._data))
             self._loaded = True
             return
+
+        try:
+            with open_text(reference_path) as fh:
+                header = fh.readline().rstrip("\r\n").split("\t")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ReferenceFileError(
+                f"{reference_path}: failed to read ClinVar header: {exc}"
+            ) from exc
+        review_index = review_status_column(header)
+        columns = ["chrom", "pos", "ref", "alt", "clinical_significance"]
+        schema = {
+            "chrom": pl.Utf8,
+            "pos": pl.Int64,
+            "ref": pl.Utf8,
+            "alt": pl.Utf8,
+            "clinical_significance": pl.Utf8,
+        }
+        if review_index is not None:
+            review_name = header[review_index]
+            columns.append(review_name)
+            schema[review_name] = pl.Utf8
 
         try:
             df = pl.read_csv(
                 reference_path,
                 separator="\t",
                 has_header=True,
-                columns=[
-                    "chrom",
-                    "pos",
-                    "ref",
-                    "alt",
-                    "clinical_significance",
-                ],
-                schema_overrides={
-                    "chrom": pl.Utf8,
-                    "pos": pl.Int64,
-                    "ref": pl.Utf8,
-                    "alt": pl.Utf8,
-                    "clinical_significance": pl.Utf8,
-                },
+                columns=columns,
+                schema_overrides=schema,
             )
         except Exception as exc:
             raise ReferenceFileError(
@@ -144,19 +170,33 @@ class PolarsClinVarDatabase:
         refs = df["ref"].to_list()
         alts = df["alt"].to_list()
         sigs = df["clinical_significance"].to_list()
+        review_values: list[str | None] = (
+            df[header[review_index]].to_list()
+            if review_index is not None
+            else [None] * len(chroms)
+        )
 
         self._data = {}
+        self._review_statuses = {}
         for i in range(len(chroms)):
             assertion = _map_significance(sigs[i])
             if assertion is None:
                 continue
-            self._data[(chroms[i], positions[i], refs[i], alts[i])] = assertion
+            key = (chroms[i], positions[i], refs[i], alts[i])
+            self._data[key] = assertion
+            review = map_review_status(review_values[i])
+            if review is not None:
+                self._review_statuses[key] = review
 
         self._loaded = True
-        logger.info("ClinVar dict built: %d entries", len(self._data))
+        logger.info(
+            "ClinVar dict built: %d entries, %d with a %s",
+            len(self._data),
+            len(self._review_statuses),
+            REVIEW_STATUS_COLUMN,
+        )
 
-        # Write cache for next run
-        try_write_cache(reference_path, self._data)
+        try_write_cache(reference_path, (self._data, self._review_statuses))
 
     def lookup_batch(
         self, variants: list[tuple[str, int, str, str]]
@@ -178,3 +218,13 @@ class PolarsClinVarDatabase:
             return []
 
         return [self._data.get(key) for key in variants]
+
+    def lookup_batch_review_status(
+        self, variants: list[_VariantKey]
+    ) -> list[ClinVarReviewStatus | None]:
+        """Batch lookup of ClinVar review status by genomic coordinate.
+
+        Returns None for a variant that is not in the file, whose review
+        status is unrecognized, or when the file has no review_status column.
+        """
+        return [self._review_statuses.get(key) for key in variants]
