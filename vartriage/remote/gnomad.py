@@ -265,6 +265,32 @@ class RemoteTabixGnomAD:
 
         return [res for res in resolutions if res is not None]
 
+    def lookup_batch_cached_resolutions(
+        self, variants: list[_VariantKey]
+    ) -> list[Resolution[float] | None]:
+        """Return the global-frequency results the cache already holds.
+
+        Makes no remote query. Returns, positionally, found for a cached
+        frequency, confirmed_absent for a cached absence, and None where the
+        cache holds nothing. Each hit counts toward :attr:`cache_hits`.
+        """
+        if not variants:
+            return []
+        variant_list = list(variants)
+        scores = self._cache.get_batch(self._source_id, variant_list)
+        absent = self._cache.get_absent_batch(self._source_id, variant_list)
+        results: list[Resolution[float] | None] = []
+        for score, is_absent in zip(scores, absent, strict=True):
+            if score is not None:
+                results.append(Resolution.found(score))
+            elif is_absent:
+                results.append(Resolution.confirmed_absent())
+            else:
+                results.append(None)
+                continue
+            self._cache_hits += 1
+        return results
+
     def lookup_batch(self, variants: list[_VariantKey]) -> list[float | None]:
         """Query allele frequencies for a batch of variants.
 
@@ -550,7 +576,12 @@ class RemoteTabixGnomAD:
 
     @property
     def frequency_lookup_failures(self) -> int:
-        """Variants whose global-frequency lookup failed in this run."""
+        """Variants whose global-frequency lookup failed in this run.
+
+        Counts :meth:`lookup_batch_resolutions` only. When the annotation
+        engine takes the global frequency from the population lookup, its
+        failures are in :attr:`population_lookup_failures`.
+        """
         return self._frequency_lookup_failures
 
     @property
@@ -565,7 +596,12 @@ class RemoteTabixGnomAD:
 
     @property
     def cache_hits(self) -> int:
-        """Count of cache hits."""
+        """Count of global-frequency cache hits.
+
+        Counts hits in :meth:`lookup_batch_resolutions` and
+        :meth:`lookup_batch_cached_resolutions`; population-map cache hits
+        are not included.
+        """
         return self._cache_hits
 
     # ------------------------------------------------------------------

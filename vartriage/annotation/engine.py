@@ -272,12 +272,33 @@ class AnnotationEngine:
                 for c, p, r, a in variant_keys
             ]
 
+        # Per-population frequencies, when the backend can provide them. This
+        # lets BA1/BS1/PM2 reason about a variant common in one ancestry but
+        # globally rare, instead of only the single global number.
+        population_frequencies, gnomad_spliceai, population_states = (
+            self._lookup_population_frequencies(variant_keys)
+        )
+
         frequency_consulted = self._frequency_db is not None
         frequencies: list[float | None]
         freq_states: list[ResolutionState | None]
 
         if frequency_consulted and self._frequency_db is not None:
-            if hasattr(self._frequency_db, "lookup_batch_resolutions"):
+            if self._serves_global_from_populations():
+                # The population map carries the global AF of the same gnomAD
+                # record, with the same genomes fallback, so one remote range
+                # fetch serves both lookups. A separate global lookup would
+                # fetch every range again and, during an outage, repeat the
+                # deferred retry waits.
+                frequencies = [
+                    pop.global_af if pop is not None else None
+                    for pop in population_frequencies
+                ]
+                freq_states = list(population_states)
+                self._fill_failed_from_global_cache(
+                    variant_keys, frequencies, freq_states
+                )
+            elif hasattr(self._frequency_db, "lookup_batch_resolutions"):
                 resolutions = self._frequency_db.lookup_batch_resolutions(variant_keys)
                 frequencies = [res.value for res in resolutions]
                 freq_states = [res.state for res in resolutions]
@@ -292,13 +313,6 @@ class AnnotationEngine:
         else:
             frequencies = [None] * len(batch)
             freq_states = [None] * len(batch)
-
-        # Per-population frequencies, when the backend can provide them. This
-        # lets BA1/BS1/PM2 reason about a variant common in one ancestry but
-        # globally rare, instead of only the single global number.
-        population_frequencies, gnomad_spliceai, population_states = (
-            self._lookup_population_frequencies(variant_keys)
-        )
 
         # Mitochondrial frequency fallback for chrM variants
         from vartriage.mito.genetic_code import is_mitochondrial
@@ -408,6 +422,47 @@ class AnnotationEngine:
             )
 
         return results
+
+    def _serves_global_from_populations(self) -> bool:
+        """Whether the global AF can come from the per-population lookup.
+
+        Requires both population methods: ``_lookup_population_frequencies``
+        reads results only from a backend exposing ``lookup_batch_populations``,
+        and the lookup states only from ``lookup_batch_population_resolutions``.
+        """
+        db = self._frequency_db
+        return hasattr(db, "lookup_batch_populations") and hasattr(
+            db, "lookup_batch_population_resolutions"
+        )
+
+    def _fill_failed_from_global_cache(
+        self,
+        variant_keys: list[tuple[str, int, str, str]],
+        frequencies: list[float | None],
+        freq_states: list[ResolutionState | None],
+    ) -> None:
+        """Use cached global results where the population lookup failed.
+
+        The global-frequency cache can hold a result the population cache does
+        not, for example one written before the population cache id changed.
+        Reading it needs no remote query, so a failed range is still fetched
+        only once. Updates both lists in place.
+        """
+        db = self._frequency_db
+        if db is None or not hasattr(db, "lookup_batch_cached_resolutions"):
+            return
+        failed = [
+            i
+            for i, state in enumerate(freq_states)
+            if state is ResolutionState.LOOKUP_FAILED
+        ]
+        if not failed:
+            return
+        cached = db.lookup_batch_cached_resolutions([variant_keys[i] for i in failed])
+        for i, res in zip(failed, cached, strict=True):
+            if res is not None:
+                frequencies[i] = res.value
+                freq_states[i] = res.state
 
     def _lookup_population_frequencies(
         self, variant_keys: list[tuple[str, int, str, str]]

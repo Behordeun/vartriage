@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Changed
+
+- **One remote gnomAD fetch per range**: when the frequency backend provides per-population results (`RemoteTabixGnomAD`), the annotation engine now takes the global allele frequency and its lookup state from the per-population map of the same gnomAD record, with the same genomes fallback. It no longer calls `lookup_batch_resolutions` separately, so each range is fetched once instead of twice, and a range that fails during an outage goes through the deferred retry passes once. Output is unchanged: Stage 3, eRepo and the eRepo gnomAD SpliceAI benchmark match their expected files exactly. On an Apple M3 Pro, the eRepo benchmark from an empty gnomAD cache took 37 minutes, against 77 minutes for the same run on 1.6.0. Where the population lookup fails, the engine reads the global-frequency cache for those variants through the new `RemoteTabixGnomAD.lookup_batch_cached_resolutions`, which makes no remote query, so a result cached only under the global id is kept. Backends without both per-population methods keep the separate global lookup.
+
 ## [1.6.0] - 2026-12-31
 
 ### Added
