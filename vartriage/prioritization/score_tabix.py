@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shlex
 from collections import defaultdict
 from pathlib import Path
 from types import TracebackType
@@ -63,16 +64,15 @@ class TabixScoreTable:
             raise ValueError(f"Score file not found: {path}")
         if not os.access(resolved, os.R_OK):
             raise ValueError(f"Score file not readable: {path}")
-        if not any(
-            Path(str(resolved) + suffix).is_file() for suffix in _INDEX_SUFFIXES
-        ):
+        index = _find_index(path, resolved)
+        if index is None:
             raise ValueError(
-                f"Score file {path} has no tabix index. Create one with "
-                f"'tabix -s 1 -b 2 -e 2 -S 1 {path.name}', or pass the "
-                "uncompressed TSV instead."
+                f"Score file {path} has no tabix index. Pass the uncompressed "
+                "TSV instead, or create the index with: "
+                f"tabix -s 1 -b 2 -e 2 -S 1 {shlex.quote(str(path))}"
             )
         try:
-            self._tabix = pysam.TabixFile(str(resolved))
+            self._tabix = pysam.TabixFile(str(resolved), index=str(index))
         except OSError as exc:
             raise ValueError(
                 f"Cannot open score file {path} with tabix: {exc}"
@@ -156,6 +156,20 @@ class TabixScoreTable:
                     found[key] = float(parts[4])
             except ValueError:
                 logger.warning("Skipping malformed row in %s: %r", self._path, row)
+
+
+def _find_index(configured: Path, resolved: Path) -> Path | None:
+    """Return the index beside the configured path or, failing that, its target.
+
+    A symlinked table may keep its index next to the link rather than next
+    to the file it points at, so both locations are checked.
+    """
+    for base in (configured, resolved):
+        for suffix in _INDEX_SUFFIXES:
+            candidate = Path(str(base) + suffix)
+            if candidate.is_file():
+                return candidate
+    return None
 
 
 def _merge_windows(positions: list[int]) -> list[tuple[int, int]]:

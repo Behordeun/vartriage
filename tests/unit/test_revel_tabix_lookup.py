@@ -6,6 +6,7 @@ row into a dict, and must return the same scores the dict path returns.
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from unittest.mock import patch
 
@@ -96,6 +97,50 @@ def test_the_engine_reads_an_indexed_table_without_loading_it(tmp_path: Path) ->
 
     assert engine._revel_table is not None
     assert engine._revel_table.lookup_batch([("chr1", 90_000, "G", "A")]) == [0.44]
+
+
+def test_the_missing_index_message_quotes_the_full_path(tmp_path: Path) -> None:
+    folder = tmp_path / "scores; rm -rf x"
+    folder.mkdir()
+    plain = _write_tsv(folder / "revel.tsv")
+    compressed = folder / "revel.tsv.gz"
+    pysam.tabix_compress(str(plain), str(compressed), force=True)
+
+    with pytest.raises(ValueError) as raised:
+        TabixScoreTable(compressed)
+
+    assert shlex.quote(str(compressed)) in str(raised.value), (
+        "the suggested command must carry the full, shell-quoted path"
+    )
+
+
+def test_an_index_beside_a_symlink_is_used(tmp_path: Path) -> None:
+    indexed = _write_indexed(tmp_path)
+    link_dir = tmp_path / "links"
+    link_dir.mkdir()
+    link = link_dir / "revel.tsv.gz"
+    link.symlink_to(indexed)
+    (link_dir / "revel.tsv.gz.tbi").write_bytes(
+        Path(str(indexed) + ".tbi").read_bytes()
+    )
+    Path(str(indexed) + ".tbi").unlink()
+
+    with TabixScoreTable(link) as table:
+        assert table.lookup_batch([("chr1", 250, "C", "T")]) == [0.33]
+
+
+def test_closing_the_engine_closes_the_revel_table(tmp_path: Path) -> None:
+    engine = PrioritizationEngine(
+        PrioritizationConfig(revel_scores_path=_write_indexed(tmp_path))
+    )
+    table = engine._revel_table
+    assert table is not None
+
+    with patch.object(table, "close", wraps=table.close) as closed:
+        engine.close()
+
+    closed.assert_called_once()
+    assert engine._revel_table is None
 
 
 def test_only_compressed_names_take_the_tabix_path() -> None:

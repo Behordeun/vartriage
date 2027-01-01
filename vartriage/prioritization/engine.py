@@ -129,6 +129,9 @@ class PrioritizationEngine:
         if self._spliceai_db is not None:
             self._spliceai_db.close()
             self._spliceai_db = None
+        if self._revel_table is not None:
+            self._revel_table.close()
+            self._revel_table = None
 
     def prioritize(
         self, variants: Iterator[AnnotatedVariant]
