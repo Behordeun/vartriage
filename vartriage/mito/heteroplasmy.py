@@ -88,11 +88,11 @@ def extract_heteroplasmy(
 ) -> HeteroplasmyLevel | None:
     """Extract heteroplasmy level from VCF variant info dict.
 
-    Searches for AD/AF in three locations (first match wins):
-    1. Direct keys in info dict (INFO-level AD/AF from some callers)
-    2. Per-sample FORMAT fields in _pysam_samples[sample_name]
-    3. Per-sample FORMAT fields in _pysam_samples (first sample if
-       sample_name is None)
+    With a sample name, that sample's FORMAT AD, then FORMAT AF, are read
+    first. In a multi-sample VCF the INFO AF is the allele frequency across
+    all samples, not the named sample's heteroplasmy. Without a sample name
+    the order is INFO AD, INFO AF, then the first sample's FORMAT AD and AF.
+    The first usable value wins.
 
     Parameters
     ----------
@@ -109,7 +109,11 @@ def extract_heteroplasmy(
         Extracted heteroplasmy, or None if neither AD nor AF is available
         or the data is malformed.
     """
-    # Strategy 1: direct INFO-level AD/AF (some callers put these in INFO)
+    if sample_name is not None:
+        named = _from_sample_format(info.get("_pysam_samples"), sample_name)
+        if named is not None:
+            return named
+
     ad = info.get("AD")
     if ad is not None:
         result = _from_allele_depths(ad)
@@ -122,22 +126,28 @@ def extract_heteroplasmy(
         if result is not None:
             return result
 
-    # Strategy 2: look in _pysam_samples FORMAT fields
-    sample_data = info.get("_pysam_samples")
-    if sample_data is not None:
-        sample_entry = _get_sample_entry(sample_data, sample_name)
-        if sample_entry is not None:
-            ad = sample_entry.get("AD")
-            if ad is not None:
-                result = _from_allele_depths(ad)
-                if result is not None:
-                    return result
-            af = sample_entry.get("AF")
-            if af is not None:
-                result = _from_allele_fraction(af)
-                if result is not None:
-                    return result
+    if sample_name is not None:
+        return None
+    return _from_sample_format(info.get("_pysam_samples"), None)
 
+
+def _from_sample_format(
+    sample_data: dict[str, Any] | None, sample_name: str | None
+) -> HeteroplasmyLevel | None:
+    """Read heteroplasmy from one sample's FORMAT AD, then FORMAT AF."""
+    if sample_data is None:
+        return None
+    sample_entry = _get_sample_entry(sample_data, sample_name)
+    if sample_entry is None:
+        return None
+    ad = sample_entry.get("AD")
+    if ad is not None:
+        result = _from_allele_depths(ad)
+        if result is not None:
+            return result
+    af = sample_entry.get("AF")
+    if af is not None:
+        return _from_allele_fraction(af)
     return None
 
 

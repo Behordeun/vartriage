@@ -191,3 +191,51 @@ class TestNoHeteroplasmyData:
 
         assert len(results) == 1
         assert results[0].classification == MitoClassification.VUS
+
+
+class TestProbandHeteroplasmyInTrioRuns:
+    """A trio run reads the proband's heteroplasmy, not the cohort INFO AF."""
+
+    def test_pipeline_passes_the_trio_proband_to_the_mito_step(self, tmp_path) -> None:
+        from unittest.mock import patch
+
+        from vartriage.models.config import InheritanceConfig, PipelineConfig
+        from vartriage.pipeline import Pipeline
+
+        vcf_path = tmp_path / "trio.vcf"
+        vcf_path.write_text("")
+        config = PipelineConfig(
+            vcf_path=vcf_path,
+            output_path=tmp_path / "out.json",
+            inheritance=InheritanceConfig(
+                proband="proband", mother="mother", father="father"
+            ),
+        )
+        with patch.object(Pipeline, "_validate_config"):
+            pipeline = Pipeline(config)
+
+        variant = Variant(
+            chrom="chrM",
+            pos=5000,
+            id=None,
+            ref="A",
+            alt="T",
+            qual=200.0,
+            filter_status="PASS",
+            info={
+                "AF": 0.167,
+                "_pysam_samples": {
+                    "proband": {"AD": [700, 300], "GT": (0, 1)},
+                    "mother": {"AD": [50, 950], "GT": (1, 1)},
+                    "father": {"AD": [1000, 0], "GT": (0, 0)},
+                },
+            },
+        )
+        results = pipeline._run_mito_pipeline([variant])
+
+        assert results is not None and len(results) == 1
+        heteroplasmy = results[0].heteroplasmy
+        assert heteroplasmy is not None
+        assert abs(heteroplasmy.percentage - 30.0) < 0.1, (
+            "the proband's FORMAT AD must set the heteroplasmy in a trio run"
+        )

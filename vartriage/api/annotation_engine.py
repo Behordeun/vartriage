@@ -63,8 +63,14 @@ class APIAnnotationEngine:
         )
         vep_breaker = CircuitBreaker(service_name="vep")
 
+        clinvar_rate = config.effective_clinvar_rate_limit
+        if clinvar_rate < config.clinvar_rate_limit:
+            logger.info(
+                "No NCBI API key: ClinVar requests capped at %.0f per second",
+                clinvar_rate,
+            )
         clinvar_limiter = RateLimiter(
-            tokens_per_second=config.clinvar_rate_limit,
+            tokens_per_second=clinvar_rate,
             service_name="clinvar",
         )
         clinvar_breaker = CircuitBreaker(service_name="clinvar")

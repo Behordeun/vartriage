@@ -615,7 +615,7 @@ preferred_frequency_source = "gnomad_exome"  # or "gnomad_genome"
 
 [api.rate_limits]
 vep_rate_limit = 15                   # requests per second
-clinvar_rate_limit = 10               # requests per second (3 without an API key)
+clinvar_rate_limit = 10               # requests per second; capped at 3 without an API key
 cadd_rate_limit = 2                   # requests per second
 spliceai_rate_limit = 0.08            # requests per second (about 5 per minute)
 

@@ -310,6 +310,7 @@ class ClinicalReportGenerator:
                     inheritance_pattern=inheritance,
                     evidence_tags_with_explanations=(tags_explained),
                     narrative=narrative,
+                    has_conflicting_evidence=v.has_conflicting_evidence,
                 )
             )
 

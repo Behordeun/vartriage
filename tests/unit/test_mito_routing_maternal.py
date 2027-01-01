@@ -100,7 +100,9 @@ class _StubMitoPipeline:
     def __init__(self, variant: Variant) -> None:
         self._variant = variant
 
-    def run(self, _variants: object) -> list[MitoClassifiedVariant]:
+    def run(
+        self, _variants: object, _sample_name: str | None = None
+    ) -> list[MitoClassifiedVariant]:
         return [
             MitoClassifiedVariant(
                 variant=self._variant,

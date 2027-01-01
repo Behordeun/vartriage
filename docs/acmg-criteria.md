@@ -483,7 +483,7 @@ Common missing data patterns:
 
 ## Conflicting evidence resolution
 
-When both pathogenic and benign evidence criteria are present for the same variant, opposing evidence resolves through the ClinGen SVI Bayesian point framework: the variant takes its net signed point total through the classification threshold ladder rather than being forced to VUS. The classifier records `has_conflicting_evidence = True` as an auditable metadata flag to distinguish variants with balanced or opposing evidence from variants with no evidence. Clinical reports display an advisory note whenever this flag is set.
+When both pathogenic and benign evidence criteria are present for the same variant, opposing evidence resolves through the ClinGen SVI Bayesian point framework: the variant takes its net signed point total through the classification threshold ladder rather than being forced to VUS. The classifier records `has_conflicting_evidence = True` as an auditable metadata flag to distinguish variants with balanced or opposing evidence from variants with no evidence. The flag is a column in CSV output and a field in JSON output, and the clinical HTML, PDF and DOCX reports add an advisory note to the evidence card of each variant that carries it.
 
 ## Limitations and assumptions
 

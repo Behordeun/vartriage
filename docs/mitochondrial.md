@@ -49,10 +49,11 @@ Mitochondrial DNA exists in hundreds to thousands of copies per cell. A variant 
 
 ### Extraction
 
-Heteroplasmy is extracted from VCF FORMAT fields:
+Heteroplasmy comes from allele depths (`AD`, as `ALT_depth / (REF_depth + ALT_depth)`) or, when `AD` is unavailable, from an allele fraction (`AF`, as in Mutect2 mitochondrial mode). The first usable value wins, in this order:
 
-1. **AD field** (primary): `ALT_depth / (REF_depth + ALT_depth)`
-2. **AF field** (fallback): Used directly when AD is unavailable (e.g., Mutect2 mitochondrial mode)
+1. In a trio run, or with `--sample`, the named sample's FORMAT `AD`, then its FORMAT `AF`. The proband is the named sample in a trio run. In a multi-sample VCF the INFO `AF` is the allele frequency across all samples, so it is not read before the sample's own fields.
+2. INFO `AD`, then INFO `AF`, which some callers write for single-sample output.
+3. Without a named sample, the first sample's FORMAT `AD`, then its FORMAT `AF`.
 
 ### Level classification
 

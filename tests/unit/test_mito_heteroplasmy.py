@@ -118,3 +118,45 @@ class TestExtractHeteroplasmyFromAF:
         info = {"AD": [-1, 2]}
         result = extract_heteroplasmy(info)
         assert result is None
+
+
+class TestExtractHeteroplasmyForNamedSample:
+    """A named sample's FORMAT fields take precedence over cohort INFO values."""
+
+    def _trio_info(self) -> dict[str, object]:
+        # INFO AF is the cohort allele frequency across the trio, not a
+        # heteroplasmy level for any one sample.
+        return {
+            "AF": 0.167,
+            "_pysam_samples": {
+                "mother": {"AD": [50, 950]},
+                "proband": {"AD": [700, 300]},
+                "father": {"AD": [1000, 0]},
+            },
+        }
+
+    def test_named_sample_format_ad_wins_over_info_af(self) -> None:
+        result = extract_heteroplasmy(self._trio_info(), sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - 30.0) < 0.1, (
+            "the proband's own AD, not the cohort INFO AF, gives its heteroplasmy"
+        )
+
+    def test_named_sample_format_af_is_used_when_ad_is_absent(self) -> None:
+        info = {"AF": 0.167, "_pysam_samples": {"proband": {"AF": 0.42}}}
+        result = extract_heteroplasmy(info, sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - 42.0) < 0.1
+
+    def test_named_sample_without_format_data_falls_back_to_info(self) -> None:
+        info = {"AD": [100, 900], "_pysam_samples": {"other": {"AD": [500, 500]}}}
+        result = extract_heteroplasmy(info, sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - 90.0) < 0.1, (
+            "INFO AD is the only value left when the named sample has none"
+        )
+
+    def test_unnamed_call_keeps_info_before_format_order(self) -> None:
+        result = extract_heteroplasmy(self._trio_info())
+        assert result is not None
+        assert abs(result.percentage - 16.7) < 0.1

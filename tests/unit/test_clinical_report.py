@@ -1217,3 +1217,65 @@ class TestSetRepeatHeaderRow:
         with mock.patch("builtins.__import__", side_effect=mock_import):
             # Should not raise
             ReportTemplateEngine._set_repeat_header_row(mock_table)
+
+
+class TestConflictingEvidenceAdvisory:
+    """Evidence cards carry an advisory when pathogenic and benign criteria both apply."""
+
+    def _conflicting_variant(self) -> ClassifiedVariant:
+        from dataclasses import replace
+
+        variant = _make_variant(
+            tags=frozenset({EvidenceTag.PM2, EvidenceTag.PP3, EvidenceTag.BS1}),
+            classification=ACMGClassification.VUS,
+        )
+        return replace(variant, has_conflicting_evidence=True)
+
+    def test_generated_html_shows_the_advisory_for_a_conflicting_variant(
+        self,
+        tmp_path: Path,
+        sample_config: ClinicalReportConfig,
+        pathogenic_variant: ClassifiedVariant,
+    ) -> None:
+        from vartriage.reporting.clinical.templates import CONFLICTING_EVIDENCE_NOTE
+
+        output_path = tmp_path / "report.html"
+        ClinicalReportGenerator(config=sample_config, pipeline_version="1.0").generate(
+            variants=[self._conflicting_variant(), pathogenic_variant],
+            output_path=output_path,
+        )
+
+        html = output_path.read_text()
+        assert html.count(CONFLICTING_EVIDENCE_NOTE) == 1, (
+            "only the variant with conflicting evidence gets the advisory"
+        )
+
+    def test_html_card_omits_the_advisory_without_conflict(
+        self, sample_sections: ReportSections
+    ) -> None:
+        from vartriage.reporting.clinical.templates import CONFLICTING_EVIDENCE_NOTE
+
+        rendered = ReportTemplateEngine()._render_evidence_cards(sample_sections)
+        assert CONFLICTING_EVIDENCE_NOTE not in rendered
+
+    def test_docx_card_adds_the_advisory_paragraph(self) -> None:
+        from unittest import mock
+
+        from vartriage.reporting.clinical.templates import CONFLICTING_EVIDENCE_NOTE
+
+        card = EvidenceCardData(
+            gene_name="ATM",
+            consequence="Missense",
+            allele_frequency_formatted=None,
+            predictor_scores_formatted=[],
+            clinvar_assertion=None,
+            inheritance_pattern=None,
+            evidence_tags_with_explanations=[],
+            narrative="Narrative.",
+            has_conflicting_evidence=True,
+        )
+        doc = mock.MagicMock()
+        ReportTemplateEngine()._docx_add_evidence_cards(doc, [card])
+
+        paragraphs = [call.args[0] for call in doc.add_paragraph.call_args_list]
+        assert f"Conflicting evidence: {CONFLICTING_EVIDENCE_NOTE}" in paragraphs

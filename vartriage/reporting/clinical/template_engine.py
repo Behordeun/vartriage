@@ -22,8 +22,10 @@ from vartriage.reporting.clinical.models import (
     SignOffData,
 )
 from vartriage.reporting.clinical.templates import (
+    CONFLICTING_EVIDENCE_NOTE,
     EVIDENCE_CARD_AF_LINE,
     EVIDENCE_CARD_CLINVAR_LINE,
+    EVIDENCE_CARD_CONFLICT_LINE,
     EVIDENCE_CARD_INHERITANCE_LINE,
     EVIDENCE_CARD_SCORES_LINE,
     EVIDENCE_CARD_TAGS_LINE,
@@ -330,6 +332,8 @@ class ReportTemplateEngine:
                 doc.add_paragraph(
                     "ACMG Criteria: " + "; ".join(card.evidence_tags_with_explanations)
                 )
+            if card.has_conflicting_evidence:
+                doc.add_paragraph(f"Conflicting evidence: {CONFLICTING_EVIDENCE_NOTE}")
 
             doc.add_paragraph(card.narrative)
 
@@ -506,6 +510,9 @@ class ReportTemplateEngine:
                         tags="; ".join(card.evidence_tags_with_explanations)
                     )
                 )
+
+            if card.has_conflicting_evidence:
+                details_parts.append(EVIDENCE_CARD_CONFLICT_LINE)
 
             gene_label = card.gene_name or "Intergenic"
             parts.append(
