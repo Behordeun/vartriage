@@ -34,10 +34,17 @@ _KEPT_COLUMNS = (
     "Feature",
     "gene_id",
     "gene_name",
+    # Some GFF3 sources carry the symbol only as Gene; gene_names_batch
+    # falls back to it before gene_id.
+    "Gene",
     "transcript_id",
 )
 
-_CATEGORICAL_COLUMNS = ("Feature", "gene_id", "gene_name", "transcript_id")
+_CATEGORICAL_COLUMNS = ("Feature", "gene_id", "gene_name", "Gene", "transcript_id")
+
+# Tags of caches written by earlier releases for the same GTF. They are no
+# longer read, so loading removes them rather than leaving gigabytes behind.
+_OBSOLETE_CACHE_TAGS = ("pyranges",)
 
 _EXON_COLUMNS = ("Chromosome", "Start", "End", "Strand")
 
@@ -133,7 +140,8 @@ class PyRangesIntervalIndex:
         self._gr, self._exon_gr = _slim_frames(gr)
         self._loaded = True
 
-        # Save cache for next run
+        # Removed before the write so its disk space is free for the new cache.
+        _remove_obsolete_caches(annotation_path)
         try_write_cache(annotation_path, (self._gr, self._exon_gr), tag=_CACHE_TAG)
 
     def overlap(self, chrom: str, pos: int, ref: str, alt: str) -> list[dict[str, Any]]:
@@ -743,14 +751,34 @@ def _most_severe_consequence_pyranges(
     return best_consequence
 
 
+def _remove_obsolete_caches(annotation_path: Path) -> None:
+    """Delete caches of this GTF written under tags no release reads now.
+
+    An older vartriage install that shares the GTF rebuilds its own cache on
+    its next run, so removal costs it one parse at most.
+    """
+    from vartriage._internal.cache import cache_path_for
+
+    for tag in _OBSOLETE_CACHE_TAGS:
+        obsolete = cache_path_for(annotation_path, tag)
+        try:
+            obsolete.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            logger.warning("Could not remove obsolete GTF cache %s: %s", obsolete, exc)
+        else:
+            logger.info("Removed obsolete GTF cache %s", obsolete)
+
+
 def _slim_frames(gr: Any) -> tuple[Any, Any]:
     """Keep only the features and columns the consequence path reads.
 
     A GENCODE GTF parses to about 30 attribute columns of Python strings,
     which take several gigabytes as a genome-wide frame. The annotator reads
-    only the coordinates, the feature type and three identifiers, and the
-    splice check reads only exon coordinates. Repeated identifier and
-    feature values are stored as categoricals.
+    only the coordinates, the feature type and the gene and transcript
+    identifiers, and the splice check reads only exon coordinates. Repeated
+    identifier and feature values are stored as categoricals.
     """
     df = gr.df
     df = df.loc[df["Feature"].isin(_RELEVANT_FEATURES), :]
