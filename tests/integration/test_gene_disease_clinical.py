@@ -519,6 +519,29 @@ class TestPhenotypeBoostLogic:
             pytest.approx(0.7),
         ], "the boosted variant moves to the top of its own batch only"
 
+    def test_boost_scores_orders_unboosted_variants_by_composite_rank(
+        self, clinical_setup: dict[str, object]
+    ) -> None:
+        annotator: GeneKnowledgeAnnotator = clinical_setup["annotator"]  # type: ignore[assignment]
+        variants: list[AnnotatedVariant] = clinical_setup["variants"]  # type: ignore[assignment]
+        annotated = list(annotator.annotate(iter(variants)))
+        scn1a, brca1 = annotated[0], annotated[1]
+        # The BRCA1 max-predictor score (0.95) is above its composite (0.4);
+        # the ranking must use the composite.
+        scored = [
+            ScoredVariant(
+                annotated=brca1, composite_rank=0.5, prioritization_score=0.5
+            ),
+            ScoredVariant(
+                annotated=brca1, composite_rank=0.4, prioritization_score=0.95
+            ),
+            ScoredVariant(annotated=scn1a, composite_rank=0.1),
+        ]
+
+        ranked = list(annotator.boost_scores(iter(scored), batch_size=10_000))
+
+        assert [v.composite_rank for v in ranked] == [0.5, 0.4, 0.1]
+
     def test_boost_scores_puts_missing_scores_last(
         self, clinical_setup: dict[str, object]
     ) -> None:

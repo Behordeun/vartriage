@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from vartriage.knowledge.registry import phenotype_adjusted_rank
 from vartriage.models.config import ClinicalReportConfig
 from vartriage.models.variant import ACMGClassification, ClassifiedVariant
 from vartriage.reporting.clinical.audit import AuditTrailWriter
@@ -153,20 +154,20 @@ class ClinicalReportGenerator:
     def _sort_variants(
         self, variants: list[ClassifiedVariant]
     ) -> list[ClassifiedVariant]:
-        """Sort variants by tier priority then prioritization score.
+        """Sort variants by tier priority then phenotype-adjusted rank.
 
         Primary sort: classification tier ascending (Pathogenic
-        first). Secondary sort: prioritization_score descending within
-        the same tier. prioritization_score carries the phenotype boost
-        when HPO terms are given and equals composite_rank otherwise.
-        Variants with no score sort last within their tier.
+        first). Secondary sort: composite_rank with the phenotype boost
+        applied, descending within the same tier. Without a phenotype
+        match this is composite_rank. Variants with no rank sort last
+        within their tier.
         """
 
         def sort_key(
             v: ClassifiedVariant,
         ) -> tuple[int, float]:
             tier = _TIER_ORDER.get(v.classification, 99)
-            rank = v.scored.prioritization_score
+            rank = phenotype_adjusted_rank(v.scored)
             # Negate rank for descending order. None sorts last.
             rank_key = -rank if rank is not None else float("inf")
             return (tier, rank_key)
@@ -249,6 +250,7 @@ class ClinicalReportGenerator:
                     consequence=annotated.consequence.value,
                     classification=v.classification.value,
                     composite_rank=v.scored.composite_rank,
+                    phenotype_adjusted_rank=phenotype_adjusted_rank(v.scored),
                     chromosome=annotated.variant.chrom,
                     position=annotated.variant.pos,
                 )

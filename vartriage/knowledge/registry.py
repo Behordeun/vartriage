@@ -21,6 +21,7 @@ from vartriage.knowledge.models import (
     GeneContext,
 )
 from vartriage.knowledge.omim import OMIMDatabase
+from vartriage.models.variant import ScoredVariant
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,24 @@ def apply_phenotype_boost(base_score: float | None, overlap: float) -> float | N
     if base_score is None:
         return None
     return base_score * (1.0 + overlap)
+
+
+def phenotype_adjusted_rank(scored: ScoredVariant) -> float | None:
+    """Composite rank with the phenotype boost applied, used to order reports.
+
+    Returns composite_rank * (1 + phenotype_match_score) for a variant whose
+    gene matches the patient's HPO terms, and composite_rank unchanged
+    otherwise. Ordering by this value therefore matches composite_rank
+    ordering exactly when no HPO terms are given.
+
+    prioritization_score is boosted by the same factor, but it is the
+    maximum single predictor score rather than the weighted composite the
+    reports have always been ordered by, so it is not used as the key.
+    """
+    ctx = scored.annotated.gene_context
+    if ctx is None or ctx.phenotype_match_score == 0.0:
+        return scored.composite_rank
+    return apply_phenotype_boost(scored.composite_rank, ctx.phenotype_match_score)
 
 
 class GeneKnowledgeRegistry:

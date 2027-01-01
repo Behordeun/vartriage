@@ -298,11 +298,7 @@ class ReportTemplateEngine:
             row_cells[0].text = row_data.gene_name or "Intergenic"
             row_cells[1].text = row_data.consequence
             row_cells[2].text = row_data.classification
-            row_cells[3].text = (
-                f"{row_data.composite_rank:.3f}"
-                if row_data.composite_rank is not None
-                else "N/A"
-            )
+            row_cells[3].text = row_data.rank_label
             row_cells[4].text = f"{row_data.chromosome}:{row_data.position}"
 
     def _docx_add_evidence_cards(
@@ -445,11 +441,7 @@ class ReportTemplateEngine:
 
         if sections.findings_table:
             for row in sections.findings_table:
-                rank_str = (
-                    f"{row.composite_rank:.3f}"
-                    if row.composite_rank is not None
-                    else "N/A"
-                )
+                rank_str = row.rank_label
                 parts.append(
                     FINDINGS_TABLE_ROW.format(
                         gene_name=(row.gene_name or "Intergenic"),

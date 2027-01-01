@@ -394,7 +394,7 @@ Produces structured clinical-style variant reports (research use only) with a re
 
 1. **Header:** patient ID, panel name, analysis date (ISO 8601), pipeline version.
 2. **Executive Summary:** total variants analyzed, count per classification tier (Pathogenic, Likely_Pathogenic, VUS).
-3. **Findings Table:** variants ranked by tier (Pathogenic first), then by `prioritization_score` descending within tier. That score carries the phenotype boost when `--hpo-terms` is given and equals the composite rank otherwise.
+3. **Findings Table:** variants ranked by tier (Pathogenic first), then by composite rank descending within tier. With `--hpo-terms` the composite rank is multiplied by the phenotype boost for ordering, and the rank cell shows the adjusted value when the boost changed it.
 4. **Evidence Cards:** one per variant. Each card contains gene name, consequence, population frequency, predictor scores, ClinVar data, inheritance pattern, and ACMG criteria with plain-language explanations.
 5. **Limitations:** lists any data sources that were unavailable during classification.
 6. **Methodology:** pipeline version, reference file paths, classification parameters, analysis timestamp.

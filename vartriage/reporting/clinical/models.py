@@ -75,6 +75,9 @@ class FindingsRow:
         Chromosome name.
     position : int
         1-based genomic position.
+    phenotype_adjusted_rank : float | None
+        Composite rank with the phenotype boost applied, which orders the
+        table within a tier. Equals composite_rank without a phenotype match.
     """
 
     gene_name: str | None
@@ -83,6 +86,18 @@ class FindingsRow:
     composite_rank: float | None
     chromosome: str
     position: int
+    phenotype_adjusted_rank: float | None = None
+
+    @property
+    def rank_label(self) -> str:
+        """Rank cell text, showing the phenotype-adjusted rank when it differs."""
+        if self.composite_rank is None:
+            return "N/A"
+        label = f"{self.composite_rank:.3f}"
+        adjusted = self.phenotype_adjusted_rank
+        if adjusted is not None and adjusted != self.composite_rank:
+            label += f" (phenotype-adjusted {adjusted:.3f})"
+        return label
 
 
 @dataclass(frozen=True)
