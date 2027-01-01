@@ -125,6 +125,14 @@ class AnnotationConfig:
         Path to a ClinVar reference file for clinical significance lookups.
         When None, ClinVar annotation is skipped and variants receive a null
         clinical significance value.
+    reference_fasta_path : Optional[Path]
+        Indexed reference FASTA for codon-level consequence calling. PS1 and
+        PM5 need the protein change it yields.
+    clinvar_protein_index_path : Optional[Path]
+        ClinVar pathogenic missense index TSV built by
+        ``scripts/prepare_clinvar_protein_index.py``. Enables PS1 and PM5
+        (with ``reference_fasta_path``) and BP1. When None, those criteria
+        record ``ClinVar_protein_index`` as a missing source.
     batch_size : int
         Number of variants processed per batch during vectorized annotation
         operations. Must be in the range [1_000, 100_000]. Default is 10_000.
@@ -140,6 +148,7 @@ class AnnotationConfig:
     clinvar_path: Path | None = None
     reference_fasta_path: Path | None = None
     batch_size: int = 10_000
+    clinvar_protein_index_path: Path | None = None
 
     def __post_init__(self) -> None:
         if not (1_000 <= self.batch_size <= 100_000):

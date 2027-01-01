@@ -185,6 +185,16 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--clinvar-protein-index",
+        type=Path,
+        default=None,
+        help=(
+            "Path to a ClinVar pathogenic missense index TSV "
+            "(scripts/prepare_clinvar_protein_index.py). Enables PS1 and PM5, "
+            "which also need --reference-fasta, and BP1. Needs --gene-annotation."
+        ),
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {_get_version()}",
@@ -561,6 +571,7 @@ def _run_pipeline(
     api_config = _build_api_config(args, mode, genome_build)
 
     paths = _resolve_reference_paths(args, use_bundles, genome_build)
+    protein_index_path: Path | None = getattr(args, "clinvar_protein_index", None)
 
     annotation_config: AnnotationConfig | None = None
     if paths["gene_annotation"] is not None and paths["gnomad"] is not None:
@@ -569,6 +580,7 @@ def _run_pipeline(
             gnomad_path=paths["gnomad"],
             clinvar_path=paths["clinvar"],
             reference_fasta_path=getattr(args, "reference_fasta", None),
+            clinvar_protein_index_path=protein_index_path,
         )
     elif paths["gene_annotation"] is not None:
         # gene annotation available but no local gnomAD — still allow
@@ -579,7 +591,24 @@ def _run_pipeline(
             gnomad_path=None,
             clinvar_path=paths["clinvar"],
             reference_fasta_path=getattr(args, "reference_fasta", None),
+            clinvar_protein_index_path=protein_index_path,
         )
+    elif protein_index_path is not None:
+        print(
+            "Error: --clinvar-protein-index needs --gene-annotation, since "
+            "PS1, PM5 and BP1 read the gene from the consequence annotation",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    if protein_index_path is not None and api_config is not None:
+        print(
+            f"Error: --clinvar-protein-index needs --mode local; {mode} mode "
+            "annotates through the API, which does not resolve the protein "
+            "change PS1 and PM5 compare",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
     # Build remote tabix config if any remote flags are set
     remote_config = _build_remote_config(args)

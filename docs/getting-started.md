@@ -123,7 +123,7 @@ vartriage --help
 | CADD scores (optional)           | Pathogenicity scoring                                                             | [CADD download](https://cadd.gs.washington.edu/download)                  |
 | REVEL scores (optional)          | Pathogenicity scoring                                                             | [REVEL download](https://sites.google.com/site/revelgenomics/)            |
 | SpliceAI scores (optional)       | Splice impact prediction                                                          | [SpliceAI precomputed](https://basespace.illumina.com/s/otSPW8hnhaZR)     |
-| ClinVar protein index (optional) | PS1/PM5 evidence criteria (same/different missense at known pathogenic positions) | Generated from ClinVar VCF via `scripts/prepare_clinvar_protein_index.py` |
+| ClinVar protein index (optional) | PS1, PM5 and BP1 evidence criteria, passed with `--clinvar-protein-index` | Generated from ClinVar VCF via `scripts/prepare_clinvar_protein_index.py` |
 | Reference FASTA (optional)       | Codon-level consequence calling                                                   | [UCSC or Ensembl](https://hgdownload.soe.ucsc.edu/goldenPath/)            |
 
 Or skip manual downloads entirely using the bundle downloader (v0.6.0+):

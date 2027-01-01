@@ -354,11 +354,14 @@ vartriage \
   --vcf patient.vcf.gz \
   --output report.json \
   --reference-fasta GRCh38.fa \
-  --gene-annotation gencode.v44.gtf \
+  --clinvar-protein-index clinvar_protein_index.tsv \
+  --gene-annotation gencode.v46.gtf \
   --gnomad gnomad.v4.sites.tsv \
   --clinvar clinvar.tsv \
   --revel-scores revel.tsv
 ```
+
+`--clinvar-protein-index` needs `--gene-annotation`, because the criteria read the gene from the consequence annotation. A file that cannot be read stops the run with an error, rather than running without PS1, PM5 and BP1. In the Python API the same setting is `AnnotationConfig(clinvar_protein_index_path=...)`.
 
 ### Python API
 
@@ -385,7 +388,7 @@ for classified in classifier.classify(scored_variants):
 
 ### Without the protein index
 
-When no protein index is provided, PS1 and PM5 are simply omitted. The classifier records "ClinVar_protein_index" in `missing_data_sources` for any missense variant that could have been evaluated. BP1 also requires the protein index. The CLI has no flag for it, so in CLI runs PS1, PM5 and BP1 do not fire; load it through `ACMGClassifier(protein_index=...)` in the Python API.
+When no protein index is provided, PS1, PM5 and BP1 are omitted. The classifier records "ClinVar_protein_index" in `missing_data_sources` for any missense variant that could have been evaluated. The cohort subcommand takes no protein index, so cohort runs do not assign these criteria.
 
 ## gnomAD API for population frequencies
 
@@ -421,7 +424,7 @@ To see the impact: re-run your existing analyses with v0.14.0 and diff the class
 
 ### New criteria (additive)
 
-PS1 and PM5 only fire when a protein index is provided. Without it they are omitted and `ClinVar_protein_index` is recorded as a missing source; the rest of classification is unaffected.
+PS1 and PM5 only fire when a protein index is provided (`--clinvar-protein-index`). Without it they are omitted and `ClinVar_protein_index` is recorded as a missing source; the rest of classification is unaffected.
 
 ## Evidence strength map
 
@@ -478,7 +481,7 @@ Common missing data patterns:
 | SpliceAI | PVS1 (splice), PP3 (only when no REVEL, SpliceAI or CADD score exists) | Provide SpliceAI scores TSV |
 | CADD | PP3 (only when no REVEL, SpliceAI or CADD score exists) | Provide CADD scores TSV or `--cadd-remote` |
 | ClinVar | PP5 | Provide ClinVar annotation file |
-| ClinVar_protein_index | PS1, PM5 | Generate and provide the protein index |
+| ClinVar_protein_index | PS1, PM5, BP1 | Generate the protein index and pass `--clinvar-protein-index` |
 | codon_resolution | PS1, PM5 | Provide reference FASTA |
 
 ## Conflicting evidence resolution

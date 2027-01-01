@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -165,11 +166,15 @@ def _process_vcf(
 
 
 def _write_output(output: Path, entries: list[tuple]) -> None:
+    # Write beside the destination and rename, so an interrupted build never
+    # leaves a partial index that a pipeline run would accept.
     output.parent.mkdir(parents=True, exist_ok=True)
-    with open(output, "w", encoding="utf-8") as f:
+    partial = output.with_name(output.name + ".partial")
+    with open(partial, "w", encoding="utf-8") as f:
         f.write("gene\tposition\tref_aa\talt_aa\tchrom\tpos\tref\talt\tsignificance\n")
         for entry in sorted(entries):
             f.write("\t".join(str(v) for v in entry) + "\n")
+    os.replace(partial, output)
 
 
 def main() -> None:
