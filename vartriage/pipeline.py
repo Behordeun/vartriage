@@ -20,6 +20,7 @@ from vartriage.annotation.clinvar_protein_index import ClinVarProteinIndex
 from vartriage.annotation.engine import AnnotationEngine
 from vartriage.classification.acmg import ACMGClassifier
 from vartriage.filter.quality_filter import QualityFilter
+from vartriage.io.exceptions import ReferenceFileError
 from vartriage.io.vcf_parser import VCFParser
 from vartriage.knowledge.lof_mechanism import (
     LofMechanismGeneSet,
@@ -650,15 +651,24 @@ class Pipeline:
     def _load_protein_index(self) -> ClinVarProteinIndex | None:
         """Load the ClinVar protein index for PS1, PM5 and BP1 when configured.
 
-        A configured index that fails to load raises ReferenceFileError. A
+        A configured index that fails to load, has a malformed row, or has no
+        entries raises ReferenceFileError. A
         run that silently dropped those criteria would look like one where
         no variant met them.
         """
         annotation = self._config.annotation
         if annotation is None or annotation.clinvar_protein_index_path is None:
             return None
+        # Strict loading: a truncated or hand-edited index with skipped rows
+        # would omit PS1 and PM5 and assign BP1 in genes it no longer lists.
         index = ClinVarProteinIndex()
-        index.load(annotation.clinvar_protein_index_path)
+        index.load(annotation.clinvar_protein_index_path, strict=True)
+        if index.variant_count == 0:
+            raise ReferenceFileError(
+                f"{annotation.clinvar_protein_index_path}: ClinVar protein index "
+                "has no entries; rebuild it with "
+                "scripts/prepare_clinvar_protein_index.py"
+            )
         return index
 
     def _inject_remote_gnomad(self, annotation_engine: AnnotationEngine | None) -> None:
@@ -1000,6 +1010,19 @@ class Pipeline:
             self._validate_annotation_config(config.annotation)
 
         self._validate_prioritization_config(config.prioritization)
+
+        if (
+            config.api is not None
+            and config.annotation is not None
+            and config.annotation.clinvar_protein_index_path is not None
+        ):
+            # API annotations carry no protein change, so PS1 and PM5 could
+            # never fire and the index would look used when it was not.
+            raise ValueError(
+                "clinvar_protein_index_path requires local annotation; API and "
+                "hybrid mode annotate through the API engine, which does not "
+                "resolve protein changes for PS1 and PM5"
+            )
 
         if config.gene_filter is not None:
             self._check_path(

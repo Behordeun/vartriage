@@ -432,6 +432,8 @@ The TSV columns: `gene`, `position`, `ref_aa`, `alt_aa`, `chrom`, `pos`, `ref`, 
 
 Without a protein index, PS1, PM5 and BP1 are omitted and `ClinVar_protein_index` is recorded as a missing data source.
 
+In a pipeline run the index is loaded strictly: a malformed row or an index with no entries raises `ReferenceFileError`. It works in local mode only, since API and hybrid mode annotate through the API engine, which does not resolve protein changes; the CLI exits with status 2 and `Pipeline` raises `ValueError` for that combination. The index stores genomic coordinates and carries no genome-build tag, so build it from the same GTF and reference FASTA the run uses. The build script writes to a `.partial` file and renames it when complete, so an interrupted build leaves the previous index in place.
+
 ## GnomADClient (gnomAD API)
 
 The gnomAD GraphQL API client queries gnomAD v4 for per-population allele frequencies. Used as a fallback when local gnomAD files are unavailable or in API mode.

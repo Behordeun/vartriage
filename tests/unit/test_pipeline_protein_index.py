@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from unittest.mock import patch
 
@@ -180,3 +181,65 @@ def test_cli_rejects_the_index_without_gene_annotation(
 
     assert exc.value.code == 2
     assert "--gene-annotation" in capsys.readouterr().err
+
+
+def test_an_index_with_a_malformed_row_is_rejected(
+    references: dict[str, Path],
+) -> None:
+    partial = references["gtf"].parent / "partial.tsv"
+    partial.write_text(_INDEX + "BRCA1\t1776\tM\n", encoding="utf-8")
+
+    with pytest.raises(ReferenceFileError):
+        Pipeline(_config(references, partial))._build_acmg_classifier()
+
+
+def test_an_index_with_no_entries_is_rejected(
+    references: dict[str, Path],
+) -> None:
+    empty = references["gtf"].parent / "empty.tsv"
+    empty.write_text(_INDEX.splitlines()[0] + "\n", encoding="utf-8")
+
+    with pytest.raises(ReferenceFileError, match="no entries"):
+        Pipeline(_config(references, empty))._build_acmg_classifier()
+
+
+def test_pipeline_rejects_the_index_with_api_annotation(
+    references: dict[str, Path],
+) -> None:
+    from vartriage.api.config import APIConfig
+
+    config = dataclasses.replace(
+        _config(references, references["index"]), api=APIConfig(mode="api")
+    )
+
+    with pytest.raises(ValueError, match="requires local annotation"):
+        Pipeline(config)
+
+
+@pytest.mark.parametrize("mode", ["api", "hybrid"])
+def test_cli_rejects_the_index_outside_local_mode(
+    references: dict[str, Path], capsys: pytest.CaptureFixture[str], mode: str
+) -> None:
+    with (
+        patch("vartriage.pipeline.Pipeline") as pipeline_cls,
+        pytest.raises(SystemExit) as exc,
+    ):
+        main(
+            [
+                "--vcf",
+                str(references["vcf"]),
+                "--output",
+                str(references["vcf"].parent / "out.json"),
+                "--gene-annotation",
+                str(references["gtf"]),
+                "--clinvar-protein-index",
+                str(references["index"]),
+                "--mode",
+                mode,
+                "--skip-qc",
+            ]
+        )
+
+    assert exc.value.code == 2, f"expected exit 2 for --mode {mode}"
+    assert "--mode local" in capsys.readouterr().err
+    pipeline_cls.assert_not_called()

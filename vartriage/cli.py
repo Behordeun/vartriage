@@ -601,6 +601,15 @@ def _run_pipeline(
         )
         sys.exit(2)
 
+    if protein_index_path is not None and api_config is not None:
+        print(
+            f"Error: --clinvar-protein-index needs --mode local; {mode} mode "
+            "annotates through the API, which does not resolve the protein "
+            "change PS1 and PM5 compare",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
     # Build remote tabix config if any remote flags are set
     remote_config = _build_remote_config(args)
     _require_remote_gnomad_for_spliceai(args, api_config, remote_config)
