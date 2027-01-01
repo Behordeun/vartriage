@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from vartriage.remote.config import RemoteTabixConfig
     from vartriage.remote.presets import PresetEntry
 
+# API-mode runs larger than this ask before querying the public services.
+API_CONFIRM_THRESHOLD = 1000
+
 
 def _get_version() -> str:
     """Return the installed package version, falling back to __version__."""
@@ -268,7 +271,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-confirm",
         action="store_true",
         default=False,
-        help="Skip confirmation prompts for large API-mode runs (>1000 variants)",
+        help=(
+            "Skip the confirmation asked before an api or hybrid run sends "
+            "more than 1,000 variants to public services"
+        ),
     )
     parser.add_argument(
         "--secondary-findings",
@@ -634,11 +640,57 @@ def _run_pipeline(
         secondary_findings=args.secondary_findings,
     )
 
+    if api_config is not None:
+        _confirm_large_api_run(vcf_path, no_confirm=args.no_confirm)
+
     pipeline = Pipeline(pipeline_config)
     if pipeline_config.sv_vcf_path is not None:
         pipeline.run_with_sv()
         return pipeline_config.output_path
     return pipeline.run()
+
+
+def _count_variants_up_to(vcf_path: Path, limit: int) -> int:
+    """Count ALT alleles, as the pipeline splits them, stopping at ``limit``."""
+    import pysam
+
+    count = 0
+    with pysam.VariantFile(str(vcf_path)) as vcf:
+        for record in vcf:
+            count += max(1, len(record.alts or ()))
+            if count >= limit:
+                break
+    return count
+
+
+def _confirm_large_api_run(vcf_path: Path, *, no_confirm: bool) -> None:
+    """Ask before an API-mode run sends more than 1,000 variants to public services.
+
+    The prompt appears only on an interactive terminal. Without one there is
+    nobody to answer, so the run goes ahead with a note on stderr, which keeps
+    scripted runs working. ``--no-confirm`` skips the check.
+    """
+    if no_confirm:
+        return
+    count = _count_variants_up_to(vcf_path, API_CONFIRM_THRESHOLD + 1)
+    if count <= API_CONFIRM_THRESHOLD:
+        return
+    message = (
+        f"This run sends more than {API_CONFIRM_THRESHOLD:,} variants to Ensembl VEP "
+        "and NCBI ClinVar, which reveals the queried positions to those services "
+        "and can take a long time."
+    )
+    if not sys.stdin.isatty():
+        print(
+            f"Note: {message} Pass --no-confirm to silence this note.", file=sys.stderr
+        )
+        return
+    # The prompt goes to stderr so it stays visible when stdout is redirected.
+    print(f"{message} Continue? [y/N] ", end="", file=sys.stderr, flush=True)
+    answer = sys.stdin.readline().strip().lower()
+    if answer not in ("y", "yes"):
+        print("Cancelled.", file=sys.stderr)
+        sys.exit(1)
 
 
 def _require_remote_gnomad_for_spliceai(

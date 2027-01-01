@@ -107,6 +107,9 @@ class EvidenceCardData:
         ACMG tags each followed by plain-language explanation.
     narrative : str
         Full evidence narrative text for this variant.
+    has_conflicting_evidence : bool
+        True when both pathogenic and benign criteria apply; the card then
+        carries an advisory note.
     """
 
     gene_name: str | None
@@ -117,6 +120,7 @@ class EvidenceCardData:
     inheritance_pattern: str | None
     evidence_tags_with_explanations: list[str]
     narrative: str
+    has_conflicting_evidence: bool = False
 
 
 @dataclass(frozen=True)

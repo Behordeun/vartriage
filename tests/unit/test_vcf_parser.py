@@ -171,3 +171,21 @@ chr1\t100\t.\tA\tG\t30\tPASS\tDP=50
         vcf_path.write_text("")
         with pytest.raises((ParseError, FileNotFoundError)):
             VCFParser(vcf_path)
+
+
+class TestVCFParserSplitAlleles:
+    """Alleles split from a multi-allelic record record their ALT position."""
+
+    def test_split_alleles_carry_their_alt_index(self, tmp_path: Path) -> None:
+        from vartriage.io.vcf_parser import ALT_INDEX_KEY
+
+        content = MINIMAL_VCF_CONTENT + "chr3\t400\t.\tA\tG,T,C\t50\tPASS\tDP=20\n"
+        with VCFParser(_write_vcf(tmp_path, content)) as parser:
+            variants = list(parser)
+
+        split = [v for v in variants if v.chrom == "chr3"]
+        assert [v.alt for v in split] == ["G", "T", "C"]
+        assert [v.info[ALT_INDEX_KEY] for v in split] == [0, 1, 2]
+        assert all(v.info["DP"] == 20 for v in split), "shared INFO is copied"
+        biallelic = [v for v in variants if v.chrom != "chr3"]
+        assert all(ALT_INDEX_KEY not in v.info for v in biallelic)

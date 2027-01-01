@@ -244,6 +244,15 @@ EVIDENCE_CARD_TAGS_LINE = """\
         <p><strong>ACMG Criteria:</strong> {tags}</p>
 """
 
+CONFLICTING_EVIDENCE_NOTE = (
+    "Pathogenic and benign criteria both apply to this variant. Review the "
+    "evidence before acting on the classification."
+)
+
+EVIDENCE_CARD_CONFLICT_LINE = """\
+        <p class="conflict-note"><strong>Conflicting evidence:</strong> {note}</p>
+"""
+
 # Limitations section template.
 LIMITATIONS_TEMPLATE_HEADER = """\
 <section id="{section_id}">

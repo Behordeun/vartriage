@@ -118,3 +118,88 @@ class TestExtractHeteroplasmyFromAF:
         info = {"AD": [-1, 2]}
         result = extract_heteroplasmy(info)
         assert result is None
+
+
+class TestExtractHeteroplasmyForNamedSample:
+    """A named sample's FORMAT fields take precedence over cohort INFO values."""
+
+    def _trio_info(self) -> dict[str, object]:
+        # INFO AF is the cohort allele frequency across the trio, not a
+        # heteroplasmy level for any one sample.
+        return {
+            "AF": 0.167,
+            "_pysam_samples": {
+                "mother": {"AD": [50, 950]},
+                "proband": {"AD": [700, 300]},
+                "father": {"AD": [1000, 0]},
+            },
+        }
+
+    def test_named_sample_format_ad_wins_over_info_af(self) -> None:
+        result = extract_heteroplasmy(self._trio_info(), sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - 30.0) < 0.1, (
+            "the proband's own AD, not the cohort INFO AF, gives its heteroplasmy"
+        )
+
+    def test_named_sample_format_af_is_used_when_ad_is_absent(self) -> None:
+        info = {"AF": 0.167, "_pysam_samples": {"proband": {"AF": 0.42}}}
+        result = extract_heteroplasmy(info, sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - 42.0) < 0.1
+
+    def test_single_sample_vcf_falls_back_to_info_for_the_named_sample(self) -> None:
+        info = {"AD": [100, 900], "_pysam_samples": {"proband": {"GT": (1, 1)}}}
+        result = extract_heteroplasmy(info, sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - 90.0) < 0.1, (
+            "in a single-sample VCF the INFO AD belongs to that sample"
+        )
+
+    def test_absent_sample_in_a_multi_sample_vcf_does_not_read_cohort_info(
+        self,
+    ) -> None:
+        result = extract_heteroplasmy(self._trio_info(), sample_name="probnad")
+        assert result is None, (
+            "a misspelled sample name must not turn the cohort INFO AF into heteroplasmy"
+        )
+
+    def test_named_sample_without_format_fields_in_a_trio_gives_none(self) -> None:
+        info = self._trio_info()
+        info["_pysam_samples"]["proband"] = {"GT": (0, 1)}
+        assert extract_heteroplasmy(info, sample_name="proband") is None
+
+    def test_unnamed_call_keeps_info_before_format_order(self) -> None:
+        result = extract_heteroplasmy(self._trio_info())
+        assert result is not None
+        assert abs(result.percentage - 16.7) < 0.1
+
+
+class TestExtractHeteroplasmyForSplitAlleles:
+    """A split allele of a multi-allelic site reads its own AD and AF value."""
+
+    def test_second_alt_reads_its_own_format_depth(self) -> None:
+        info = {
+            "_alt_index": 1,
+            "_pysam_samples": {"proband": {"AD": [600, 100, 300]}},
+        }
+        result = extract_heteroplasmy(info, sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - (300 / 900 * 100)) < 0.1, (
+            "the second ALT's depth, not the first, gives its heteroplasmy"
+        )
+
+    def test_second_alt_reads_its_own_allele_fraction(self) -> None:
+        info = {"_alt_index": 1, "_pysam_samples": {"s1": {"AF": [0.1, 0.35]}}}
+        result = extract_heteroplasmy(info)
+        assert result is not None
+        assert abs(result.percentage - 35.0) < 0.1
+
+    def test_depth_array_too_short_for_the_alt_gives_none(self) -> None:
+        info = {"_alt_index": 2, "AD": [600, 100]}
+        assert extract_heteroplasmy(info) is None
+
+    def test_biallelic_variants_read_the_first_alt(self) -> None:
+        result = extract_heteroplasmy({"AD": [700, 300]})
+        assert result is not None
+        assert abs(result.percentage - 30.0) < 0.1

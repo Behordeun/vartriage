@@ -467,9 +467,15 @@ class Pipeline:
             mito_config = self._config.mito or MitoConfig()
             self._mito_pipeline_instance = MitochondrialPipeline(mito_config)
 
-        results = self._mito_pipeline_instance.run(iter(mito_variants))
-        logger.info("Mitochondrial pipeline: %d variants classified", len(results))
         trio = self._config.inheritance
+        sample = self._config.sample
+        proband = (
+            trio.proband
+            if trio is not None
+            else (sample.sample_name if sample is not None else None)
+        )
+        results = self._mito_pipeline_instance.run(iter(mito_variants), proband)
+        logger.info("Mitochondrial pipeline: %d variants classified", len(results))
         if trio is not None:
             from dataclasses import replace
 
@@ -694,9 +700,15 @@ class Pipeline:
         from vartriage.structural.config import SVTriageConfig
         from vartriage.structural.pipeline import SVTriagePipeline
 
-        # Derive SV output path from the main output
+        # The SV report is only ever JSON or CSV, so its suffix follows its
+        # own format rather than the main report's (.vcf, .pdf, .html, .docx).
+        sv_format = (
+            "json"
+            if self._config.report.output_format in ("json", "vcf", "pdf")
+            else "csv"
+        )
         main_output = self._config.output_path
-        sv_output = main_output.parent / f"{main_output.stem}_sv{main_output.suffix}"
+        sv_output = main_output.parent / f"{main_output.stem}_sv.{sv_format}"
 
         sv_config = SVTriageConfig(
             vcf_path=sv_path,
@@ -706,11 +718,7 @@ class Pipeline:
                 if self._config.annotation is not None
                 else None
             ),
-            output_format=(
-                "json"
-                if self._config.report.output_format in ("json", "vcf", "pdf")
-                else "csv"
-            ),
+            output_format=sv_format,
         )
 
         sv_pipeline = SVTriagePipeline(sv_config)

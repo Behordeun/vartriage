@@ -23,7 +23,7 @@ vartriage --vcf panel.vcf --output results.json --mode api --api-key YOUR_KEY
 vartriage --vcf panel.vcf --output results.json --mode hybrid --gnomad local_gnomad.tsv
 ```
 
-Runs with more than 1,000 variants ask for confirmation first. Pass `--no-confirm` to skip the prompt.
+A run in `api` or `hybrid` mode with more than 1,000 variants asks for confirmation on an interactive terminal first. When stdin is not a terminal, as in a script or a workflow manager, the run goes ahead and prints a note on stderr instead. Pass `--no-confirm` to skip the check.
 
 ## Modes
 

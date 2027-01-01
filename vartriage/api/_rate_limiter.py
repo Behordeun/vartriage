@@ -7,6 +7,7 @@ requests-per-second limit and optional daily cap.
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -79,7 +80,11 @@ class RateLimiter:
             raise ValueError("tokens_per_second must be positive")
 
         self._rate = tokens_per_second
-        self._burst = burst if burst is not None else max(1, int(tokens_per_second) + 1)
+        # A full bucket is spent at once on start-up, so the burst must not
+        # exceed the per-second rate or the first second breaks the limit.
+        self._burst = (
+            burst if burst is not None else max(1, math.ceil(tokens_per_second))
+        )
         self._daily_limit = daily_limit
         self._service_name = service_name
 

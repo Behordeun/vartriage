@@ -299,3 +299,38 @@ class TestAPIScoreProviderREVEL:
             # Warning logged only on first call
             assert mock_logger.warning.call_count == 1
             assert "REVEL" in mock_logger.warning.call_args[0][0]
+
+
+class TestClinVarRateLimitWithoutKey:
+    """ClinVar requests stay within NCBI's keyless limit of 3 per second."""
+
+    def test_default_rate_is_capped_at_three_without_a_key(
+        self, tmp_path: Path
+    ) -> None:
+        config = APIConfig(mode="api", cache_path=tmp_path / "c.db")
+        assert config.effective_clinvar_rate_limit == 3.0
+
+    def test_configured_rate_is_kept_with_a_key(self, tmp_path: Path) -> None:
+        config = APIConfig(
+            mode="api", ncbi_api_key="placeholder", cache_path=tmp_path / "c.db"
+        )
+        assert config.effective_clinvar_rate_limit == 10.0
+
+    def test_a_rate_below_the_cap_is_kept_without_a_key(self, tmp_path: Path) -> None:
+        config = APIConfig(
+            mode="api", clinvar_rate_limit=1.5, cache_path=tmp_path / "c.db"
+        )
+        assert config.effective_clinvar_rate_limit == 1.5
+
+    def test_engine_builds_the_clinvar_limiter_from_the_capped_rate(
+        self, tmp_path: Path
+    ) -> None:
+        config = APIConfig(mode="api", cache_path=tmp_path / "c.db")
+        with patch("vartriage.api.annotation_engine.RateLimiter") as limiter_cls:
+            APIAnnotationEngine(config)
+
+        rates = {
+            call.kwargs["service_name"]: call.kwargs["tokens_per_second"]
+            for call in limiter_cls.call_args_list
+        }
+        assert rates["clinvar"] == 3.0, "keyless ClinVar must not exceed 3 per second"

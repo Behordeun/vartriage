@@ -19,6 +19,8 @@ from typing import Literal
 
 from vartriage._internal.path_safety import resolve_path
 
+NCBI_RATE_LIMIT_WITHOUT_KEY = 3.0
+
 
 def _load_toml_api_section(config_path: Path) -> dict[str, object]:
     """Load the [api] section from a TOML config file.
@@ -173,6 +175,18 @@ class APIConfig:
                 "cache_ttl_days must be positive or -1 (pinned), got "
                 f"{self.cache_ttl_days}"
             )
+
+    @property
+    def effective_clinvar_rate_limit(self) -> float:
+        """ClinVar requests per second after NCBI's limit for keyless use.
+
+        NCBI E-utilities allow 3 requests per second without an API key and
+        10 with one. Without a key the configured rate is capped at 3, since
+        a higher rate only earns HTTP 429 responses and retries.
+        """
+        if self.ncbi_api_key:
+            return self.clinvar_rate_limit
+        return min(self.clinvar_rate_limit, NCBI_RATE_LIMIT_WITHOUT_KEY)
 
     @classmethod
     def load(

@@ -68,7 +68,7 @@ vartriage --vcf snv.vcf.gz --sv-vcf sv_calls.vcf.gz \
   --gnomad gnomad.tsv
 ```
 
-This runs the standard SNV pipeline and the SV triage pipeline, producing two output files: `report.json` (SNVs) and `report_sv.json` (SVs). In this mode the SV pass uses only `--gene-annotation`; the dosage, gnomAD-SV, region and size/type/frequency options are not available and defaults apply. Use `vartriage sv` when you need them. For the clinical output formats the SV file is written as CSV.
+This runs the standard SNV pipeline and the SV triage pipeline, producing two output files: `report.json` (SNVs) and `report_sv.json` (SVs). In this mode the SV pass uses only `--gene-annotation`; the dosage, gnomAD-SV, region and size/type/frequency options are not available and defaults apply. Use `vartriage sv` when you need them. The SV file is JSON when the main report is `json`, `vcf` or `pdf`, and CSV for `csv` and the clinical formats. Its suffix follows its own format, so `--output report.html --output-format clinical-html` writes `report_sv.csv`, and `--output calls.vcf --output-format vcf` writes `calls_sv.json`.
 
 ## Reference data
 

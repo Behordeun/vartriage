@@ -189,3 +189,18 @@ class TestThreadSafety:
         # All 10 should succeed (burst=10, rate=1000/sec)
         assert len(results) == 10
         assert len(errors) == 0
+
+
+class TestDefaultBurst:
+    """The default bucket holds no more than one second of requests."""
+
+    @pytest.mark.parametrize(
+        ("rate", "burst"), [(3.0, 3), (10.0, 10), (15.0, 15), (2.5, 3), (0.08, 1)]
+    )
+    def test_default_burst_is_the_rate_rounded_up(
+        self, rate: float, burst: int
+    ) -> None:
+        limiter = RateLimiter(tokens_per_second=rate, service_name="test")
+        assert limiter.stats().burst_capacity == burst, (
+            "a fuller starting bucket would exceed the rate in the first second"
+        )

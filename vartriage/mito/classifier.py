@@ -110,21 +110,25 @@ class MitochondrialClassifier:
         self._mitomap_db = mitomap_db
         self._helix_db = helix_db
 
-    def classify(self, variant: Variant) -> MitoClassifiedVariant:
+    def classify(
+        self, variant: Variant, sample_name: str | None = None
+    ) -> MitoClassifiedVariant:
         """Classify a single mitochondrial variant.
 
         Parameters
         ----------
         variant
             Raw variant record (must be chrM/MT).
+        sample_name
+            Sample whose FORMAT fields give the heteroplasmy, such as the
+            trio proband. None reads the first sample.
 
         Returns
         -------
         MitoClassifiedVariant
             Fully annotated and classified mitochondrial variant.
         """
-        # Extract heteroplasmy from the variant info dict
-        heteroplasmy = extract_heteroplasmy(variant.info)
+        heteroplasmy = extract_heteroplasmy(variant.info, sample_name)
 
         # Gene context lookup
         gene_context = self._gene_map.query(variant.pos)

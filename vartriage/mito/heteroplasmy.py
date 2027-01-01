@@ -13,6 +13,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from vartriage.io.vcf_parser import ALT_INDEX_KEY, PYSAM_SAMPLES_KEY
+
 logger = logging.getLogger(__name__)
 
 HeteroplasmyCategory = Literal[
@@ -88,11 +90,12 @@ def extract_heteroplasmy(
 ) -> HeteroplasmyLevel | None:
     """Extract heteroplasmy level from VCF variant info dict.
 
-    Searches for AD/AF in three locations (first match wins):
-    1. Direct keys in info dict (INFO-level AD/AF from some callers)
-    2. Per-sample FORMAT fields in _pysam_samples[sample_name]
-    3. Per-sample FORMAT fields in _pysam_samples (first sample if
-       sample_name is None)
+    With a sample name, that sample's FORMAT AD, then FORMAT AF, are read
+    first, and INFO AD and AF are read only when the VCF has at most one
+    sample. In a multi-sample VCF the INFO AF is the allele frequency across
+    all samples, not the named sample's heteroplasmy. Without a sample name
+    the order is INFO AD, INFO AF, then the first sample's FORMAT AD and AF.
+    The first usable value wins.
 
     Parameters
     ----------
@@ -109,36 +112,52 @@ def extract_heteroplasmy(
         Extracted heteroplasmy, or None if neither AD nor AF is available
         or the data is malformed.
     """
-    # Strategy 1: direct INFO-level AD/AF (some callers put these in INFO)
-    ad = info.get("AD")
+    # A variant split from a multi-allelic record carries its ALT position;
+    # AD and AF keep one value per allele, so that position selects its own.
+    alt_index = info.get(ALT_INDEX_KEY, 0)
+    sample_data = info.get(PYSAM_SAMPLES_KEY)
+    if sample_name is not None:
+        named = _from_sample_format(sample_data, sample_name, alt_index)
+        if named is not None:
+            return named
+        # INFO values describe the named sample only in a single-sample VCF.
+        # With several samples they are cohort values, and a misspelled or
+        # absent sample name must not turn them into a heteroplasmy level.
+        if sample_data is not None and len(sample_data) > 1:
+            return None
+
+    from_info = _from_fields(info, alt_index)
+    if from_info is not None:
+        return from_info
+
+    if sample_name is not None:
+        return None
+    return _from_sample_format(sample_data, None, alt_index)
+
+
+def _from_fields(fields: dict[str, Any], alt_index: int) -> HeteroplasmyLevel | None:
+    """Read heteroplasmy from AD, then AF, in an INFO or FORMAT field dict."""
+    ad = fields.get("AD")
     if ad is not None:
-        result = _from_allele_depths(ad)
+        result = _from_allele_depths(ad, alt_index)
         if result is not None:
             return result
-
-    af = info.get("AF")
+    af = fields.get("AF")
     if af is not None:
-        result = _from_allele_fraction(af)
-        if result is not None:
-            return result
-
-    # Strategy 2: look in _pysam_samples FORMAT fields
-    sample_data = info.get("_pysam_samples")
-    if sample_data is not None:
-        sample_entry = _get_sample_entry(sample_data, sample_name)
-        if sample_entry is not None:
-            ad = sample_entry.get("AD")
-            if ad is not None:
-                result = _from_allele_depths(ad)
-                if result is not None:
-                    return result
-            af = sample_entry.get("AF")
-            if af is not None:
-                result = _from_allele_fraction(af)
-                if result is not None:
-                    return result
-
+        return _from_allele_fraction(af, alt_index)
     return None
+
+
+def _from_sample_format(
+    sample_data: dict[str, Any] | None, sample_name: str | None, alt_index: int
+) -> HeteroplasmyLevel | None:
+    """Read heteroplasmy from one sample's FORMAT AD, then FORMAT AF."""
+    if sample_data is None:
+        return None
+    sample_entry = _get_sample_entry(sample_data, sample_name)
+    if sample_entry is None:
+        return None
+    return _from_fields(sample_entry, alt_index)
 
 
 def _get_sample_entry(
@@ -156,18 +175,19 @@ def _get_sample_entry(
     return None
 
 
-def _from_allele_depths(ad: Any) -> HeteroplasmyLevel | None:
+def _from_allele_depths(ad: Any, alt_index: int = 0) -> HeteroplasmyLevel | None:
     """Compute heteroplasmy from allele depth values.
 
-    Expects AD as a sequence of at least 2 integers: [REF_depth, ALT_depth].
-    For multi-allelic sites (already split upstream), only index 1 is used.
+    AD holds the REF depth followed by one depth per ALT. ``alt_index``
+    picks the ALT, so a split allele of a multi-allelic site reads its own
+    depth. The fraction is that ALT's depth over REF plus that ALT.
     """
-    if not hasattr(ad, "__len__") or len(ad) < 2:
+    if not hasattr(ad, "__len__") or len(ad) < alt_index + 2:
         return None
 
     try:
         ref_depth = int(ad[0])
-        alt_depth = int(ad[1])
+        alt_depth = int(ad[alt_index + 1])
     except (TypeError, ValueError):
         return None
 
@@ -190,14 +210,15 @@ def _from_allele_depths(ad: Any) -> HeteroplasmyLevel | None:
     )
 
 
-def _from_allele_fraction(af: Any) -> HeteroplasmyLevel | None:
+def _from_allele_fraction(af: Any, alt_index: int = 0) -> HeteroplasmyLevel | None:
     """Build heteroplasmy from a pre-computed allele fraction value.
 
-    AF may be a single float or a list (take first element for the ALT allele).
-    Depth is unknown in this path, so we report 0.
+    AF may be a single float or a list with one value per ALT, from which
+    ``alt_index`` picks the allele. Depth is unknown in this path, so it is
+    reported as 0.
     """
     try:
-        value = float(af[0]) if hasattr(af, "__len__") else float(af)
+        value = float(af[alt_index]) if hasattr(af, "__len__") else float(af)
     except (TypeError, ValueError, IndexError):
         return None
 

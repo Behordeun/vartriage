@@ -58,7 +58,9 @@ class MitochondrialPipeline:
             self._helix_db.size,
         )
 
-    def run(self, variants: Iterator[Variant]) -> list[MitoClassifiedVariant]:
+    def run(
+        self, variants: Iterator[Variant], sample_name: str | None = None
+    ) -> list[MitoClassifiedVariant]:
         """Classify a stream of mitochondrial variants.
 
         Filters sub-threshold variants based on min_heteroplasmy config,
@@ -68,6 +70,9 @@ class MitochondrialPipeline:
         ----------
         variants
             Iterator of Variant records (all expected to be chrM/MT).
+        sample_name
+            Sample whose FORMAT fields give the heteroplasmy. None reads
+            the first sample.
 
         Returns
         -------
@@ -79,7 +84,7 @@ class MitochondrialPipeline:
         filtered_count = 0
 
         for variant in variants:
-            classified = self._classifier.classify(variant)
+            classified = self._classifier.classify(variant, sample_name)
 
             # Filter sub-threshold variants
             if (

@@ -439,3 +439,58 @@ class TestRunWithSv:
             pipeline.run_with_sv()
 
             mock_sv_pipeline.run.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("main_name", "main_format", "expected_name", "expected_format"),
+        [
+            ("report.json", "json", "report_sv.json", "json"),
+            ("calls.vcf", "vcf", "calls_sv.json", "json"),
+            ("report.pdf", "pdf", "report_sv.json", "json"),
+            ("report.csv", "csv", "report_sv.csv", "csv"),
+            ("report.html", "clinical-html", "report_sv.csv", "csv"),
+            ("report.docx", "clinical-docx", "report_sv.csv", "csv"),
+        ],
+    )
+    def test_sv_report_suffix_matches_the_format_written(
+        self,
+        tmp_path: Path,
+        main_name: str,
+        main_format: str,
+        expected_name: str,
+        expected_format: str,
+    ) -> None:
+        from vartriage.models.config import ClinicalReportConfig, ReportConfig
+
+        vcf_path = tmp_path / "input.vcf"
+        vcf_path.write_text("")
+        sv_path = tmp_path / "sv.vcf"
+        sv_path.write_text("")
+        clinical = (
+            ClinicalReportConfig(
+                patient_id="P1",
+                panel_name="Panel",
+                output_format=main_format,  # type: ignore[arg-type]
+            )
+            if main_format.startswith("clinical-")
+            else None
+        )
+        config = PipelineConfig(
+            vcf_path=vcf_path,
+            output_path=tmp_path / main_name,
+            sv_vcf_path=sv_path,
+            report=ReportConfig(output_format=main_format),  # type: ignore[arg-type]
+            clinical_report=clinical,
+        )
+        pipeline = _pipeline_with_mocked_validation(config)
+
+        with (
+            patch.object(pipeline, "run"),
+            patch("vartriage.structural.pipeline.SVTriagePipeline") as mock_sv_cls,
+        ):
+            pipeline.run_with_sv()
+
+        sv_config = mock_sv_cls.call_args[0][0]
+        assert sv_config.output_path == tmp_path / expected_name, (
+            "a CSV or JSON SV report must not take the main report's suffix"
+        )
+        assert sv_config.output_format == expected_format
