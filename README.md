@@ -15,7 +15,7 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 **Why use it:**
 
 - Single Python package, no Java/Perl/Spark dependencies
-- Streams 4M+ variant WGS files under 2 GB RAM
+- Streams the input VCF; an exome of 26,895 variants classifies in under a minute without a frequency source, at a peak of 14.3 GB RAM with the genome-wide REVEL table and 6.8 GB without it ([runtime and memory](docs/validation.md#runtime-and-memory))
 - Codon-level consequence calling with reference FASTA (correct missense vs synonymous)
 - Benign + pathogenic ACMG criteria (ClinGen-calibrated, including benign BP1, BP3, BP4, BP7, BS1, BS2, BA1): classifies variants across all 5 tiers
 - ClinGen SVI point-system combining (Tavtigian et al. 2018, 2020): signed points summed per variant and mapped through the Tavtigian threshold ladder; opposing evidence nets by arithmetic
@@ -285,7 +285,7 @@ See [Quality Control Guide](https://github.com/Behordeun/vartriage/blob/main/doc
 
 ### Remote tabix scoring
 
-Query CADD and gnomAD scores from public servers via HTTP byte-range requests. No local download of the 80+ GB CADD file or 15+ GB gnomAD required:
+Query CADD and gnomAD scores from public servers via HTTP byte-range requests. No local download of the 80+ GB CADD file or 15+ GB gnomAD required. A first remote gnomAD run is bound by the network, about 1.2 seconds per variant in the measured run, and later runs read the local cache. That suits gene panels and repeat runs; for a first run on an exome or genome, use a local gnomAD copy ([runtime and memory](docs/validation.md#runtime-and-memory)):
 
 ```bash
 # CADD scores via remote tabix (named preset)

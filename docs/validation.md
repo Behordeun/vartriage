@@ -150,6 +150,26 @@ For a triage pre-filter, variants fall into three operational categories: **acti
 
 ---
 
+## Runtime and Memory
+
+Measured on an Apple M3 Pro (12 cores, 36 GB RAM, macOS) with the code on `main` after 1.6.0 (commit `24d8f9d`). Every run used the GENCODE v46 GTF and the GRCh38 FASTA from disk, and the REVEL v1.3 table unless noted. Times are wall-clock seconds and memory is peak resident set size, both from `/usr/bin/time -l`. Each remote run started from its own empty or warm cache.
+
+The exome input is GIAB HG002 v4.2.1 (GRCh38) restricted to GENCODE v46 CDS plus 10 bp on each side: 26,895 variants. The slice is chr21 and chr22 of that exome: 930 variants.
+
+| Input | Frequency source | Wall time | Peak memory |
+| --- | --- | --- | --- |
+| Exome, 26,895 variants | None | 57 s | 14.3 GB |
+| Exome, 26,895 variants | None, and no REVEL | 18 s | 6.8 GB |
+| Slice, 930 variants | None | 53 s | 8.0 GB |
+| Slice, 930 variants | Remote gnomAD, empty cache | 1,125 s | 9.9 GB |
+| Slice, 930 variants | Remote gnomAD, warm cache | 44 s | 9.2 GB |
+| eRepo benchmark, 22,113 variants | Local gnomAD v4.1 exomes file | 107 s | 8.7 GB |
+| eRepo benchmark, 22,113 variants | Remote gnomAD, empty cache | 2,234 s | 10.6 GB |
+
+- **Start-up.** Loading the GTF, FASTA and REVEL table takes about 50 seconds whatever the input size, which is why a 930-variant slice and a 26,895-variant exome take about the same time without a frequency source. The REVEL table adds about 40 seconds and 7.5 GB on the exome.
+- **Remote gnomAD.** A run from an empty cache is bound by the network, not the CPU: the slice used 129 seconds of CPU time in 1,125 seconds of wall time, about 1.2 seconds per variant on this connection. Cached results make a repeat run about as fast as a run without frequencies. Remote gnomAD suits gene panels and repeat runs. For an exome or genome, a first run from an empty cache takes hours, so use a local gnomAD copy.
+- **Local gnomAD.** The local row used a file holding only the gnomAD v4.1 exome records at the eRepo positions, read through `--gnomad`. That backend reads the global allele frequency only. Against the published eRepo figures, the pathogenic-side counts were identical (TP 6,823, FP 8, FN 5,722), while 860 expert-benign variants moved from B/LB to VUS for want of the genomes records and per-population frequencies. A local copy meant for real runs should carry both.
+
 ## Historical Benchmarks (Superseded Runs)
 
 ### v1.5.0 Full-Genome and eRepo Runs (before canonical splice-site PVS1)
