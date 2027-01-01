@@ -394,7 +394,9 @@ class Pipeline:
             scored = prioritization_engine.prioritize(annotated)
 
             if self._gene_knowledge_annotator is not None:
-                scored = self._gene_knowledge_annotator.boost_scores(scored)
+                scored = self._gene_knowledge_annotator.boost_scores(
+                    scored, prioritization_engine.batch_size
+                )
 
             classified = acmg_classifier.classify(scored)
 
@@ -569,7 +571,9 @@ class Pipeline:
 
                 # Apply phenotype boost in classification path too
                 if self._gene_knowledge_annotator is not None:
-                    scored = self._gene_knowledge_annotator.boost_scores(scored)
+                    scored = self._gene_knowledge_annotator.boost_scores(
+                        scored, prioritization_engine.batch_size
+                    )
 
                 yield from acmg_classifier.classify(scored)
         finally:

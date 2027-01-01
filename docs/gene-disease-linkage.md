@@ -63,7 +63,11 @@ boosted_score = prioritization_score * (1 + overlap)
 
 Where `overlap` = (number of patient HPO terms matching the gene) / (total patient HPO terms).
 
-The boost factor ranges from 1.0 (no match) to 2.0 (perfect match). This happens after prioritization scoring but before ACMG classification, so classification tiers are never violated by phenotype matching.
+The boost factor ranges from 1.0 (no match) to 2.0 (perfect match). It is applied after prioritization scoring and before ACMG classification, and it changes only the ranking: the ACMG classification of a variant does not depend on its phenotype match.
+
+Reports are ordered by the phenotype-adjusted rank, `composite_rank * (1 + overlap)`. `composite_rank` itself keeps the unboosted value, and `phenotype_match_score` holds the overlap, so both parts of the ranking appear in the JSON and CSV output. `prioritization_score` (the maximum single predictor score) is multiplied by the same factor, but it does not set the order.
+
+The JSON, CSV and PDF reports are ordered by the adjusted rank within each scoring batch (10,000 variants by default), the same scope as the unboosted sort. The clinical report orders findings by classification tier, then by the adjusted rank within each tier, and its findings table shows the adjusted rank next to the composite rank when the boost changed it. The annotated VCF keeps the record order of the input VCF, and its `VARTRIAGE_RANK` field is the unboosted composite rank. Without `--hpo-terms`, the adjusted rank equals `composite_rank` and no order changes.
 
 ### Example
 
@@ -72,7 +76,7 @@ Patient presenting with seizures (HP:0001250) and intellectual disability (HP:00
 - **SCN1A** (Dravet syndrome): gene has both terms in HPO annotations. Overlap = 2/2 = 1.0. Score boosted by 2x.
 - **BRCA1** (breast cancer): gene HPO terms don't overlap with epilepsy. Overlap = 0/2 = 0.0. No boost.
 
-Result: SCN1A variants surface above BRCA1 in the prioritized output within the same classification tier.
+Result: a SCN1A variant with a composite rank of 0.6 ranks as 1.2, above a BRCA1 variant with a composite rank of 0.9 in the same batch. In the clinical report it ranks above the BRCA1 variant when both have the same classification.
 
 ## Inheritance mode filtering
 

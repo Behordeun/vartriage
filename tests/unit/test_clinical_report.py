@@ -6,6 +6,7 @@ and the clinical report generator orchestration.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import stat
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from vartriage.knowledge.models import GeneContext
 from vartriage.models.config import ClinicalReportConfig
 from vartriage.models.variant import (
     ACMGClassification,
@@ -555,6 +557,70 @@ class TestClinicalReportGenerator:
         pathogenic_pos = html.index("Pathogenic</td>")
         vus_pos = html.index("VUS</td>")
         assert pathogenic_pos < vus_pos
+
+    def test_within_a_tier_the_phenotype_adjusted_rank_sets_the_order(
+        self,
+        sample_config: ClinicalReportConfig,
+        pathogenic_variant: ClassifiedVariant,
+        vus_variant: ClassifiedVariant,
+    ) -> None:
+        matched = _make_variant(
+            classification=ACMGClassification.VUS,
+            composite_rank=0.5,
+            gene_name="SCN1A",
+        )
+        matched_vus = dataclasses.replace(
+            matched,
+            scored=dataclasses.replace(
+                matched.scored,
+                annotated=dataclasses.replace(
+                    matched.scored.annotated,
+                    gene_context=GeneContext(
+                        disease_associations=(), phenotype_match_score=1.0
+                    ),
+                ),
+            ),
+        )
+        generator = ClinicalReportGenerator(
+            config=sample_config, pipeline_version="0.5.0"
+        )
+
+        ordered = generator._sort_variants(
+            [vus_variant, matched_vus, pathogenic_variant]
+        )
+
+        assert [v.scored.annotated.gene_name for v in ordered] == [
+            "BRCA1",
+            "SCN1A",
+            "ATM",
+        ], "Pathogenic first, then VUS by adjusted rank (0.5 x 2 = 1.0 above 0.62)"
+        rows = generator._build_findings_table(ordered)
+        assert rows[1].rank_label == "0.500 (phenotype-adjusted 1.000)"
+        assert rows[2].rank_label == "0.620", "an unboosted rank shows no suffix"
+
+    def test_without_a_phenotype_match_the_tier_order_follows_composite_rank(
+        self,
+        sample_config: ClinicalReportConfig,
+    ) -> None:
+        # prioritization_score is the maximum predictor score and can order
+        # differently from composite_rank; it must not drive the sort.
+        low_composite = _make_variant(
+            classification=ACMGClassification.VUS, composite_rank=0.3, gene_name="A"
+        )
+        low_composite = dataclasses.replace(
+            low_composite,
+            scored=dataclasses.replace(low_composite.scored, prioritization_score=0.9),
+        )
+        high_composite = _make_variant(
+            classification=ACMGClassification.VUS, composite_rank=0.6, gene_name="B"
+        )
+        generator = ClinicalReportGenerator(
+            config=sample_config, pipeline_version="0.5.0"
+        )
+
+        ordered = generator._sort_variants([low_composite, high_composite])
+
+        assert [v.scored.annotated.gene_name for v in ordered] == ["B", "A"]
 
 
 # --- Additional template engine coverage tests ---

@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from vartriage.knowledge.registry import phenotype_adjusted_rank
 from vartriage.models.config import ClinicalReportConfig
 from vartriage.models.variant import ACMGClassification, ClassifiedVariant
 from vartriage.reporting.clinical.audit import AuditTrailWriter
@@ -153,11 +154,12 @@ class ClinicalReportGenerator:
     def _sort_variants(
         self, variants: list[ClassifiedVariant]
     ) -> list[ClassifiedVariant]:
-        """Sort variants by tier priority then composite rank.
+        """Sort variants by tier priority then phenotype-adjusted rank.
 
         Primary sort: classification tier ascending (Pathogenic
-        first). Secondary sort: composite_rank descending within
-        the same tier. Variants with None composite_rank sort last
+        first). Secondary sort: composite_rank with the phenotype boost
+        applied, descending within the same tier. Without a phenotype
+        match this is composite_rank. Variants with no rank sort last
         within their tier.
         """
 
@@ -165,7 +167,7 @@ class ClinicalReportGenerator:
             v: ClassifiedVariant,
         ) -> tuple[int, float]:
             tier = _TIER_ORDER.get(v.classification, 99)
-            rank = v.scored.composite_rank
+            rank = phenotype_adjusted_rank(v.scored)
             # Negate rank for descending order. None sorts last.
             rank_key = -rank if rank is not None else float("inf")
             return (tier, rank_key)
@@ -248,6 +250,7 @@ class ClinicalReportGenerator:
                     consequence=annotated.consequence.value,
                     classification=v.classification.value,
                     composite_rank=v.scored.composite_rank,
+                    phenotype_adjusted_rank=phenotype_adjusted_rank(v.scored),
                     chromosome=annotated.variant.chrom,
                     position=annotated.variant.pos,
                 )

@@ -156,6 +156,11 @@ class PrioritizationEngine:
         """
         yield from self._process_in_batches(variants)
 
+    @property
+    def batch_size(self) -> int:
+        """Number of variants scored and sorted together per batch."""
+        return self._batch_size
+
     def _process_in_batches(
         self, variants: Iterator[AnnotatedVariant]
     ) -> Iterator[ScoredVariant]:

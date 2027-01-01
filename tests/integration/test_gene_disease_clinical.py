@@ -33,6 +33,7 @@ from vartriage.models.variant import (
     AnnotatedVariant,
     ClinVarAssertion,
     FunctionalConsequence,
+    ScoredVariant,
     Variant,
 )
 
@@ -451,6 +452,116 @@ class TestPhenotypeBoostLogic:
         assert scn1a_boosted is not None
         assert brca1_boosted is not None
         assert scn1a_boosted > brca1_boosted
+
+    def test_boost_scores_ranks_scn1a_above_a_higher_base_brca1(
+        self, clinical_setup: dict[str, object]
+    ) -> None:
+        annotator: GeneKnowledgeAnnotator = clinical_setup["annotator"]  # type: ignore[assignment]
+        variants: list[AnnotatedVariant] = clinical_setup["variants"]  # type: ignore[assignment]
+        annotated = list(annotator.annotate(iter(variants)))
+        scn1a, brca1 = annotated[0], annotated[1]
+        # Input in composite_rank order, as the prioritization engine emits it.
+        scored = [
+            ScoredVariant(annotated=brca1, composite_rank=0.9),
+            ScoredVariant(annotated=scn1a, composite_rank=0.6),
+        ]
+
+        ranked = list(annotator.boost_scores(iter(scored), batch_size=10_000))
+
+        assert [v.annotated.gene_name for v in ranked] == ["SCN1A", "BRCA1"], (
+            "the boosted SCN1A score (1.2) must rank above BRCA1 (0.9)"
+        )
+        assert ranked[0].composite_rank == pytest.approx(0.6), (
+            "composite_rank keeps the unboosted score"
+        )
+        assert ranked[0].prioritization_score == pytest.approx(1.2)
+
+    def test_boost_scores_keeps_order_when_nothing_is_boosted(
+        self, clinical_setup: dict[str, object]
+    ) -> None:
+        annotator: GeneKnowledgeAnnotator = clinical_setup["annotator"]  # type: ignore[assignment]
+        variants: list[AnnotatedVariant] = clinical_setup["variants"]  # type: ignore[assignment]
+        annotated = list(annotator.annotate(iter(variants)))
+        brca1, tp53 = annotated[1], annotated[2]
+        scored = [
+            ScoredVariant(annotated=tp53, composite_rank=0.5),
+            ScoredVariant(annotated=brca1, composite_rank=None),
+            ScoredVariant(annotated=brca1, composite_rank=0.7),
+        ]
+
+        ranked = list(annotator.boost_scores(iter(scored), batch_size=10_000))
+
+        assert [v.composite_rank for v in ranked] == [0.5, None, 0.7], (
+            "with no phenotype match the engine's order must pass through"
+        )
+
+    def test_boost_scores_reranks_within_each_engine_batch(
+        self, clinical_setup: dict[str, object]
+    ) -> None:
+        annotator: GeneKnowledgeAnnotator = clinical_setup["annotator"]  # type: ignore[assignment]
+        variants: list[AnnotatedVariant] = clinical_setup["variants"]  # type: ignore[assignment]
+        annotated = list(annotator.annotate(iter(variants)))
+        scn1a, brca1 = annotated[0], annotated[1]
+        # Two engine batches of two: [0.9, 0.8] and [0.7, SCN1A 0.6 -> 1.2].
+        scored = [
+            ScoredVariant(annotated=brca1, composite_rank=0.9),
+            ScoredVariant(annotated=brca1, composite_rank=0.8),
+            ScoredVariant(annotated=brca1, composite_rank=0.7),
+            ScoredVariant(annotated=scn1a, composite_rank=0.6),
+        ]
+
+        ranked = list(annotator.boost_scores(iter(scored), batch_size=2))
+
+        assert [v.prioritization_score for v in ranked] == [
+            pytest.approx(0.9),
+            pytest.approx(0.8),
+            pytest.approx(1.2),
+            pytest.approx(0.7),
+        ], "the boosted variant moves to the top of its own batch only"
+
+    def test_boost_scores_orders_unboosted_variants_by_composite_rank(
+        self, clinical_setup: dict[str, object]
+    ) -> None:
+        annotator: GeneKnowledgeAnnotator = clinical_setup["annotator"]  # type: ignore[assignment]
+        variants: list[AnnotatedVariant] = clinical_setup["variants"]  # type: ignore[assignment]
+        annotated = list(annotator.annotate(iter(variants)))
+        scn1a, brca1 = annotated[0], annotated[1]
+        # The BRCA1 max-predictor score (0.95) is above its composite (0.4);
+        # the ranking must use the composite.
+        scored = [
+            ScoredVariant(
+                annotated=brca1, composite_rank=0.5, prioritization_score=0.5
+            ),
+            ScoredVariant(
+                annotated=brca1, composite_rank=0.4, prioritization_score=0.95
+            ),
+            ScoredVariant(annotated=scn1a, composite_rank=0.1),
+        ]
+
+        ranked = list(annotator.boost_scores(iter(scored), batch_size=10_000))
+
+        assert [v.composite_rank for v in ranked] == [0.5, 0.4, 0.1]
+
+    def test_boost_scores_puts_missing_scores_last(
+        self, clinical_setup: dict[str, object]
+    ) -> None:
+        annotator: GeneKnowledgeAnnotator = clinical_setup["annotator"]  # type: ignore[assignment]
+        variants: list[AnnotatedVariant] = clinical_setup["variants"]  # type: ignore[assignment]
+        annotated = list(annotator.annotate(iter(variants)))
+        scn1a, brca1 = annotated[0], annotated[1]
+        scored = [
+            ScoredVariant(annotated=brca1, composite_rank=None),
+            ScoredVariant(annotated=brca1, composite_rank=0.3),
+            ScoredVariant(annotated=scn1a, composite_rank=0.2),
+        ]
+
+        ranked = list(annotator.boost_scores(iter(scored), batch_size=10_000))
+
+        assert [v.prioritization_score for v in ranked] == [
+            pytest.approx(0.4),
+            pytest.approx(0.3),
+            None,
+        ]
 
 
 class TestJsonOutputWithAffectedPatient:
