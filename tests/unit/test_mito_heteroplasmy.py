@@ -148,13 +148,26 @@ class TestExtractHeteroplasmyForNamedSample:
         assert result is not None
         assert abs(result.percentage - 42.0) < 0.1
 
-    def test_named_sample_without_format_data_falls_back_to_info(self) -> None:
-        info = {"AD": [100, 900], "_pysam_samples": {"other": {"AD": [500, 500]}}}
+    def test_single_sample_vcf_falls_back_to_info_for_the_named_sample(self) -> None:
+        info = {"AD": [100, 900], "_pysam_samples": {"proband": {"GT": (1, 1)}}}
         result = extract_heteroplasmy(info, sample_name="proband")
         assert result is not None
         assert abs(result.percentage - 90.0) < 0.1, (
-            "INFO AD is the only value left when the named sample has none"
+            "in a single-sample VCF the INFO AD belongs to that sample"
         )
+
+    def test_absent_sample_in_a_multi_sample_vcf_does_not_read_cohort_info(
+        self,
+    ) -> None:
+        result = extract_heteroplasmy(self._trio_info(), sample_name="probnad")
+        assert result is None, (
+            "a misspelled sample name must not turn the cohort INFO AF into heteroplasmy"
+        )
+
+    def test_named_sample_without_format_fields_in_a_trio_gives_none(self) -> None:
+        info = self._trio_info()
+        info["_pysam_samples"]["proband"] = {"GT": (0, 1)}
+        assert extract_heteroplasmy(info, sample_name="proband") is None
 
     def test_unnamed_call_keeps_info_before_format_order(self) -> None:
         result = extract_heteroplasmy(self._trio_info())

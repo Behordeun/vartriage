@@ -89,7 +89,8 @@ def extract_heteroplasmy(
     """Extract heteroplasmy level from VCF variant info dict.
 
     With a sample name, that sample's FORMAT AD, then FORMAT AF, are read
-    first. In a multi-sample VCF the INFO AF is the allele frequency across
+    first, and INFO AD and AF are read only when the VCF has at most one
+    sample. In a multi-sample VCF the INFO AF is the allele frequency across
     all samples, not the named sample's heteroplasmy. Without a sample name
     the order is INFO AD, INFO AF, then the first sample's FORMAT AD and AF.
     The first usable value wins.
@@ -109,10 +110,16 @@ def extract_heteroplasmy(
         Extracted heteroplasmy, or None if neither AD nor AF is available
         or the data is malformed.
     """
+    sample_data = info.get("_pysam_samples")
     if sample_name is not None:
-        named = _from_sample_format(info.get("_pysam_samples"), sample_name)
+        named = _from_sample_format(sample_data, sample_name)
         if named is not None:
             return named
+        # INFO values describe the named sample only in a single-sample VCF.
+        # With several samples they are cohort values, and a misspelled or
+        # absent sample name must not turn them into a heteroplasmy level.
+        if sample_data is not None and len(sample_data) > 1:
+            return None
 
     ad = info.get("AD")
     if ad is not None:
@@ -128,7 +135,7 @@ def extract_heteroplasmy(
 
     if sample_name is not None:
         return None
-    return _from_sample_format(info.get("_pysam_samples"), None)
+    return _from_sample_format(sample_data, None)
 
 
 def _from_sample_format(

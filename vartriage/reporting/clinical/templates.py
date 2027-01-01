@@ -249,9 +249,8 @@ CONFLICTING_EVIDENCE_NOTE = (
     "evidence before acting on the classification."
 )
 
-EVIDENCE_CARD_CONFLICT_LINE = f"""\
-        <p class="conflict-note"><strong>Conflicting evidence:</strong> \
-{CONFLICTING_EVIDENCE_NOTE}</p>
+EVIDENCE_CARD_CONFLICT_LINE = """\
+        <p class="conflict-note"><strong>Conflicting evidence:</strong> {note}</p>
 """
 
 # Limitations section template.

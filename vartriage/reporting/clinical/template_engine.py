@@ -512,7 +512,9 @@ class ReportTemplateEngine:
                 )
 
             if card.has_conflicting_evidence:
-                details_parts.append(EVIDENCE_CARD_CONFLICT_LINE)
+                details_parts.append(
+                    EVIDENCE_CARD_CONFLICT_LINE.format(note=CONFLICTING_EVIDENCE_NOTE)
+                )
 
             gene_label = card.gene_name or "Intergenic"
             parts.append(

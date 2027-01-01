@@ -52,7 +52,7 @@ Mitochondrial DNA exists in hundreds to thousands of copies per cell. A variant 
 Heteroplasmy comes from allele depths (`AD`, as `ALT_depth / (REF_depth + ALT_depth)`) or, when `AD` is unavailable, from an allele fraction (`AF`, as in Mutect2 mitochondrial mode). The first usable value wins, in this order:
 
 1. In a trio run, or with `--sample`, the named sample's FORMAT `AD`, then its FORMAT `AF`. The proband is the named sample in a trio run. In a multi-sample VCF the INFO `AF` is the allele frequency across all samples, so it is not read before the sample's own fields.
-2. INFO `AD`, then INFO `AF`, which some callers write for single-sample output.
+2. INFO `AD`, then INFO `AF`, which some callers write for single-sample output. With a named sample these are read only when the VCF has at most one sample, so a misspelled sample name in a trio VCF gives no heteroplasmy rather than the cohort `AF`.
 3. Without a named sample, the first sample's FORMAT `AD`, then its FORMAT `AF`.
 
 ### Level classification
