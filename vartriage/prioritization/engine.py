@@ -20,6 +20,7 @@ from vartriage.prioritization.score_loader import CoordinateKey, ScoreLoader
 from vartriage.prioritization.scoring import score_variants
 
 if TYPE_CHECKING:
+    from vartriage.prioritization.score_tabix import TabixScoreTable
     from vartriage.prioritization.spliceai_db import SpliceAISQLiteLoader
     from vartriage.remote.cadd import RemoteTabixCADD
     from vartriage.remote.config import RemoteTabixConfig
@@ -68,6 +69,7 @@ class PrioritizationEngine:
         self._score_loader = ScoreLoader()
         self._cadd_scores: dict[CoordinateKey, float] = {}
         self._revel_scores: dict[CoordinateKey, float] = {}
+        self._revel_table: TabixScoreTable | None = None
         self._spliceai_scores: dict[CoordinateKey, float] = {}
         self._spliceai_db: SpliceAISQLiteLoader | None = None
         self._has_configured_spliceai = (
@@ -89,7 +91,20 @@ class PrioritizationEngine:
             )
 
         if config.revel_scores_path is not None:
-            self._revel_scores = self._score_loader.load_revel(config.revel_scores_path)
+            from vartriage.prioritization.score_tabix import (
+                TabixScoreTable,
+                is_tabix_score_path,
+            )
+
+            if is_tabix_score_path(config.revel_scores_path):
+                # A bgzipped, indexed table is read per batch region, so the
+                # genome-wide table never sits in memory.
+                self._revel_table = TabixScoreTable(config.revel_scores_path)
+                logger.info("REVEL tabix backend active: %s", config.revel_scores_path)
+            else:
+                self._revel_scores = self._score_loader.load_revel(
+                    config.revel_scores_path
+                )
 
         # SpliceAI: SQLite backend takes precedence over TSV
         if config.spliceai_db_path is not None:
@@ -204,7 +219,10 @@ class PrioritizationEngine:
         else:
             cadd_scores = [None] * len(keys)
 
-        revel_scores = self._score_loader.lookup_batch(keys, self._revel_scores)
+        if self._revel_table is not None:
+            revel_scores = self._revel_table.lookup_batch(keys)
+        else:
+            revel_scores = self._score_loader.lookup_batch(keys, self._revel_scores)
 
         spliceai_scores: list[float | None] | None = None
         if self._spliceai_db is not None:

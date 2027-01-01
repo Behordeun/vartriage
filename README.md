@@ -15,7 +15,7 @@ vartriage --vcf patient.vcf.gz --output report.html --output-format clinical-htm
 **Why use it:**
 
 - Single Python package, no Java/Perl/Spark dependencies
-- Streams the input VCF; an exome of 26,895 variants classifies in under a minute without a frequency source, at a peak of 14.3 GB RAM with the genome-wide REVEL table and 6.8 GB without it ([runtime and memory](docs/validation.md#runtime-and-memory))
+- Streams the input VCF; an exome of 26,895 variants classifies in under a minute without a frequency source, at a peak of 6.1 GB RAM with a tabix-indexed REVEL table and 14.3 GB when the plain REVEL TSV is loaded into memory ([runtime and memory](docs/validation.md#runtime-and-memory))
 - Codon-level consequence calling with reference FASTA (correct missense vs synonymous)
 - Benign + pathogenic ACMG criteria (ClinGen-calibrated, including benign BP1, BP3, BP4, BP7, BS1, BS2, BA1): classifies variants across all 5 tiers
 - ClinGen SVI point-system combining (Tavtigian et al. 2018, 2020): signed points summed per variant and mapped through the Tavtigian threshold ladder; opposing evidence nets by arithmetic
@@ -574,7 +574,7 @@ BS2 (strong benign, observed in healthy controls) fires for a variant observed h
 | spliceai_db_path     | Path  | None    | SpliceAI SQLite; mutually exclusive with scores    |
 | spliceai_from_gnomad | bool  | False   | Use gnomAD SpliceAI score when no SpliceAI file    |
 | cadd_scores_path     | Path  | None    | CADD Phred TSV                                     |
-| revel_scores_path    | Path  | None    | REVEL TSV                                          |
+| revel_scores_path    | Path  | None    | REVEL TSV, or a bgzipped tabix-indexed TSV         |
 | spliceai_scores_path | Path  | None    | SpliceAI TSV                                       |
 | batch_size           | int   | 10,000  | 1,000-100,000                                      |
 
@@ -687,6 +687,15 @@ MLH1
 **ClinVar** - columns: `chrom`, `pos`, `ref`, `alt`, `clinical_significance`. Values: Pathogenic, Likely pathogenic, Uncertain significance, Likely benign, Benign.
 
 **CADD / REVEL / SpliceAI** - columns: `chrom`, `pos`, `ref`, `alt`, `score`. Lines starting with `#` are skipped. All three use the same TSV format.
+
+**REVEL (tabix TSV)** - the same columns, bgzipped with a `.tbi` index (`.tsv.gz` or `.tsv.bgz`). vartriage then reads only the regions around each batch of variants instead of loading the table into memory. The genome-wide REVEL table holds about 77 million scores, which take about 6 GB as a dict, so this is the way to run exomes and genomes on a laptop. The published GRCh38 table has rows with no GRCh38 position (`.`) and a few out-of-order positions, so drop and sort them before indexing. The stable sort keeps duplicate rows in file order, so the same score wins as with the plain TSV:
+
+```bash
+{ head -1 revel_grch38.tsv
+  awk -F'\t' 'NR > 1 && $2 != "."' revel_grch38.tsv | sort -s -t "$(printf '\t')" -k1,1 -k2,2n
+} | bgzip -c > revel_grch38.tsv.gz
+tabix -s 1 -b 2 -e 2 -S 1 revel_grch38.tsv.gz
+```
 
 ## Missing data handling
 
