@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - **Smaller GTF cache in memory**: the pyranges consequence annotator keeps only the columns it reads (coordinates, strand, feature type, gene_id, gene_name, transcript_id), stores the feature type and identifiers as categoricals, and keeps only coordinates and strand for the splice check's exon frame. The cache tag changes to `pyranges-slim`, so a cache written with every attribute column is rebuilt on the first run. With the tabix-indexed REVEL table, the 26,895-variant HG002 exome peaks at 1.4 GB instead of 6.1 GB and takes 21 seconds, and the eRepo benchmark with a local gnomAD file peaks at 1.7 GB. A first run that builds the cache peaks at 6.6 GB. Output is identical record for record, and Stage 3, eRepo and the eRepo gnomAD SpliceAI benchmark match their expected files exactly.
 
+### Documentation
+
+- **Memory model**: `docs/architecture.md` lists which reference inputs are held in memory and which are read per batch, and ties the figures to the measured runs in `docs/validation.md`. The 0.1.0 figure of a 4M-variant genome under 2 GB RSS (left unchanged in that entry below) was measured before FASTA codon resolution, the transcript index, the splice checks and the later reference inputs were added, and is no longer given as a current bound. The README memory bullet states the scope of the measured figures.
+
 ## [1.7.0] - 2027-01-01
 
 ### Added

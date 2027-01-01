@@ -38,7 +38,8 @@ vartriage/
 ├── prioritization/
 │   ├── engine.py            # Scoring orchestrator (no AF gate)
 │   ├── frequency_filter.py  # Allele frequency threshold filter
-│   ├── score_loader.py     # CADD/REVEL/SpliceAI TSV file loading
+│   ├── score_loader.py     # CADD/REVEL/SpliceAI TSV loading into dicts
+│   ├── score_tabix.py      # Tabix-indexed score table (REVEL), read per batch
 │   ├── spliceai_db.py       # OpenCRAVAT SQLite SpliceAI backend (--spliceai-db)
 │   └── scoring.py           # Score normalization + composite + prioritization_score
 ├── classification/
@@ -343,7 +344,7 @@ To add a new ACMG evidence criterion:
 3. If the cache exists, has a matching version stamp (vartriage version, Python major.minor, and the pandas/pyranges/polars backend versions), and the source mtime hasn't changed, it deserializes and returns the data.
 4. On a miss the loader parses the source itself and calls `try_write_cache(source_path, data, tag=None)`, which writes atomically (temp file + `os.rename`).
 
-Currently cached: GTF interval trees, CADD score dicts, REVEL score dicts, SpliceAI score dicts.
+Currently cached: the pyranges GTF frames (tag `pyranges-slim`), the pure-Python GTF interval trees, the CADD, REVEL and SpliceAI score dicts, and the polars gnomAD and ClinVar frames. A tabix-indexed REVEL or gnomAD file is read in place and not cached.
 
 Cache invalidation triggers:
 
@@ -379,6 +380,19 @@ Both are present in output for backward compatibility. `composite_rank` is depre
 
 ## Memory model
 
-The pipeline processes data in batches (default 10,000 variants). At any time, only one batch is fully materialized in memory. The final `ClassifiedVariant` list is accumulated for report generation, but this is bounded by the number of variants that pass filtering (typically <1% of a WGS VCF).
+The pipeline reads the input VCF in batches (default 10,000 variants), so the input itself is never held whole. The final `ClassifiedVariant` list is accumulated for report generation and grows with the number of variants that pass filtering. In the measured exome runs every input variant reached the output.
 
-Peak RSS for a 4M-variant WGS file stays under 2GB with default settings. The chunked fallback in `PrioritizationEngine` handles memory pressure by reducing batch sizes on `MemoryError` (cap: 500K per chunk).
+Most of the memory goes to reference data, not to the input. The GTF frames, and any reference file loaded into a dict, stay in memory for the whole run. Peak memory therefore depends on which reference files are given and in which form:
+
+| Reference | In memory | On disk, read per batch |
+| --- | --- | --- |
+| GTF | Slim pyranges frames, always (the GENCODE v46 exome run without REVEL peaks at 1.6 GB in total) | |
+| REVEL | Plain `.tsv` (about 8 to 9 GB for the genome-wide table) | Bgzipped with a tabix index |
+| gnomAD | `.tsv`, `.tsv.gz` | `.vcf.gz`, `.vcf.bgz` with a tabix index, or remote |
+| CADD | Local `--cadd-scores` file, always | Remote (`--cadd-remote`) |
+| SpliceAI | Local `--spliceai-scores` file, always | OpenCRAVAT SQLite (`--spliceai-db`) |
+| ClinVar | Always | |
+
+A local CADD or SpliceAI file is loaded whole, so only a file restricted to the regions of interest is practical; a genome-wide CADD or SpliceAI file does not fit in memory on a typical machine. ClinVar memory has not been measured. Measured figures for the exome, a slice and the eRepo benchmark are in [runtime and memory](validation.md#runtime-and-memory), each tied to the commit it was measured on. Release 0.1.0 measured a 4M-variant genome under 2 GB. That was before FASTA codon resolution, the transcript index, the splice checks and the later reference inputs were added, and it has not been re-measured since, so it is not a current bound.
+
+The chunked fallback in `PrioritizationEngine` reduces batch sizes on `MemoryError` (cap: 500K per chunk). It bounds per-batch work only and does not reduce the reference data held in memory.
