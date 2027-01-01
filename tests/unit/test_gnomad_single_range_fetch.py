@@ -14,7 +14,7 @@ import pytest
 
 from vartriage.annotation.engine import AnnotationEngine
 from vartriage.models.config import AnnotationConfig
-from vartriage.models.resolution import ResolutionState
+from vartriage.models.resolution import Resolution, ResolutionState
 from vartriage.models.variant import Variant
 from vartriage.remote.config import RemoteTabixConfig
 from vartriage.remote.gnomad import RemoteTabixGnomAD
@@ -47,7 +47,12 @@ def _variant(pos: int, alt: str = "G") -> Variant:
     return Variant("chr1", pos, None, "A", alt, None, "PASS", {})
 
 
-def _annotate(tmp_path: Path, fetch: _FetchLog, variants: list[Variant]):
+def _annotate(
+    tmp_path: Path,
+    fetch: _FetchLog,
+    variants: list[Variant],
+    cached_global: list[tuple[str, int, str, str, float]] | None = None,
+):
     gtf = tmp_path / "genes.gtf"
     gtf.write_text("")
     backend = RemoteTabixGnomAD(
@@ -58,6 +63,8 @@ def _annotate(tmp_path: Path, fetch: _FetchLog, variants: list[Variant]):
             deferred_retry_passes=0,
         )
     )
+    if cached_global:
+        backend._cache.put_batch(backend._source_id, cached_global)
     engine = AnnotationEngine(AnnotationConfig(gene_annotation_path=gtf))
     engine.set_frequency_db(backend)
     with patch.object(RemoteTabixGnomAD, "_fetch_records", fetch):
@@ -108,3 +115,54 @@ def test_the_separate_global_lookup_is_not_called(tmp_path: Path) -> None:
         (variant,) = _annotate(tmp_path, fetch, [_variant(100)])
 
     assert variant.allele_frequency == 0.01
+
+
+def test_a_failed_range_keeps_a_cached_global_frequency(tmp_path: Path) -> None:
+    fetch = _FetchLog(fail=True)
+
+    (variant,) = _annotate(
+        tmp_path, fetch, [_variant(100)], cached_global=[("chr1", 100, "A", "G", 0.02)]
+    )
+
+    assert fetch.calls == [("exomes", False)], "the cache fallback must not re-fetch"
+    assert variant.allele_frequency == 0.02, "the cached global AF must survive"
+    assert variant.frequency_state is ResolutionState.FOUND
+    assert variant.population_frequency_state is ResolutionState.LOOKUP_FAILED
+
+
+class _ResolutionsOnlyBackend:
+    """Backend with population resolutions but no lookup_batch_populations."""
+
+    def load(self, reference_path: Path) -> None:
+        return None
+
+    def lookup_batch(
+        self, variants: list[tuple[str, int, str, str]]
+    ) -> list[float | None]:
+        return [0.04 for _ in variants]
+
+    def lookup_batch_resolutions(
+        self, variants: list[tuple[str, int, str, str]]
+    ) -> list[Resolution[float]]:
+        return [Resolution.found(0.04) for _ in variants]
+
+    def lookup_batch_population_resolutions(
+        self, variants: list[tuple[str, int, str, str]]
+    ) -> list[Resolution[dict[str, float]]]:
+        return [Resolution.found({"AF": 0.5}) for _ in variants]
+
+
+def test_a_backend_without_population_maps_keeps_the_global_lookup(
+    tmp_path: Path,
+) -> None:
+    gtf = tmp_path / "genes.gtf"
+    gtf.write_text("")
+    engine = AnnotationEngine(AnnotationConfig(gene_annotation_path=gtf))
+    engine.set_frequency_db(_ResolutionsOnlyBackend())  # type: ignore[arg-type]
+
+    (variant,) = list(engine.annotate(iter([_variant(100)])))
+
+    assert variant.allele_frequency == 0.04, (
+        "without lookup_batch_populations the global lookup must supply the AF"
+    )
+    assert variant.frequency_state is ResolutionState.FOUND
