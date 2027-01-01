@@ -31,6 +31,7 @@ Paths to reference data and batch size for the annotation engine.
 | `clinvar_path` | `Optional[Path]` | `None` | ClinVar TSV, or None to skip |
 | `reference_fasta_path` | `Optional[Path]` | `None` | Indexed FASTA (.fa + .fai) for codon-level consequence calling |
 | `batch_size` | `int` | `10_000` | 1,000 to 100,000 |
+| `clinvar_protein_index_path` | `Optional[Path]` | `None` | ClinVar pathogenic missense index TSV; enables PS1 and PM5 (with `reference_fasta_path`) and BP1. A file that fails to load raises `ReferenceFileError` |
 
 ```python
 from pathlib import Path
@@ -412,7 +413,7 @@ Set `PipelineConfig(qc=QCConfig(...))` to run QC as part of the pipeline, or use
 
 ## ClinVarProteinIndex (PS1/PM5)
 
-The `ClinVarProteinIndex` is passed directly to `ACMGClassifier` for PS1 and PM5 evidence evaluation. It loads a pre-processed TSV of ClinVar pathogenic missense variants keyed by gene and amino acid position.
+The `ClinVarProteinIndex` is a pre-processed TSV of ClinVar pathogenic missense variants keyed by gene and amino acid position. PS1, PM5 and BP1 read it. In a pipeline run, set `AnnotationConfig.clinvar_protein_index_path` (or pass `--clinvar-protein-index` on the CLI) and the pipeline loads it into the classifier. To classify outside the pipeline, load it and pass it to `ACMGClassifier` directly:
 
 ```python
 from pathlib import Path
@@ -429,7 +430,7 @@ classifier = ACMGClassifier(protein_index=protein_index)
 
 The TSV columns: `gene`, `position`, `ref_aa`, `alt_aa`, `chrom`, `pos`, `ref`, `alt`, `significance`. Generated using `scripts/prepare_clinvar_protein_index.py` from the ClinVar VCF.
 
-Without a protein index, PS1 and PM5 are omitted (recorded as missing data sources).
+Without a protein index, PS1, PM5 and BP1 are omitted and `ClinVar_protein_index` is recorded as a missing data source.
 
 ## GnomADClient (gnomAD API)
 

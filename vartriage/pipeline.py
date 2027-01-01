@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from vartriage._internal.path_safety import resolve_path
 from vartriage._internal.warning_accumulator import WarningAccumulator
+from vartriage.annotation.clinvar_protein_index import ClinVarProteinIndex
 from vartriage.annotation.engine import AnnotationEngine
 from vartriage.classification.acmg import ACMGClassifier
 from vartriage.filter.quality_filter import QualityFilter
@@ -643,7 +644,22 @@ class Pipeline:
             nmd_lookup=self._build_nmd_lookup(),  # type: ignore[arg-type]
             use_disease_thresholds=self._config.use_disease_thresholds,
             lof_gene_list=lof_genes if lof_genes else None,
+            protein_index=self._load_protein_index(),
         )
+
+    def _load_protein_index(self) -> ClinVarProteinIndex | None:
+        """Load the ClinVar protein index for PS1, PM5 and BP1 when configured.
+
+        A configured index that fails to load raises ReferenceFileError. A
+        run that silently dropped those criteria would look like one where
+        no variant met them.
+        """
+        annotation = self._config.annotation
+        if annotation is None or annotation.clinvar_protein_index_path is None:
+            return None
+        index = ClinVarProteinIndex()
+        index.load(annotation.clinvar_protein_index_path)
+        return index
 
     def _inject_remote_gnomad(self, annotation_engine: AnnotationEngine | None) -> None:
         """Inject remote gnomAD tabix backend if configured and needed."""
@@ -770,6 +786,8 @@ class Pipeline:
                 ref_paths.append(self._config.annotation.gnomad_path)
             if self._config.annotation.clinvar_path is not None:
                 ref_paths.append(self._config.annotation.clinvar_path)
+            if self._config.annotation.clinvar_protein_index_path is not None:
+                ref_paths.append(self._config.annotation.clinvar_protein_index_path)
         pri = self._config.prioritization
         if pri.cadd_scores_path is not None:
             ref_paths.append(pri.cadd_scores_path)
@@ -1018,6 +1036,10 @@ class Pipeline:
             self._check_path(ann_config.gnomad_path, "gnomAD reference file")
         if ann_config.clinvar_path is not None:
             self._check_path(ann_config.clinvar_path, "ClinVar reference file")
+        if ann_config.clinvar_protein_index_path is not None:
+            self._check_path(
+                ann_config.clinvar_protein_index_path, "ClinVar protein index file"
+            )
 
     def _validate_prioritization_config(
         self,

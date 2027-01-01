@@ -523,11 +523,11 @@ When only two scores are available, weights redistribute proportionally. Single 
 | PVS1          | Very Strong | Nonsense or frameshift in a LoF-mechanism gene (ClinGen-curated); canonical +/-1/2 splice variant whose exon skip shifts the frame and can trigger NMD, in such a gene; or another splice-site window variant with SpliceAI > 0.8 |
 | PVS1_Strong   | Strong      | PVS1 downgraded: gene not on LoF-mechanism set, null variant escapes NMD (last exon, final junction, 1-exon), or canonical splice exon skip removes more than 10% of the protein |
 | PVS1_Moderate | Moderate    | Canonical splice variant whose exon skip removes 10% or less of the protein, or skips the start-codon exon        |
-| PS1           | Strong      | Same amino acid change as ClinVar Pathogenic via different nucleotide (requires protein index + reference FASTA) |
+| PS1           | Strong      | Same amino acid change as ClinVar Pathogenic via different nucleotide (requires `--clinvar-protein-index` + `--reference-fasta`) |
 | PM1           | Moderate    | Missense in a critical functional domain (missense constraint region, gnomAD mis_z > 3.09)                       |
 | PM2           | Supporting  | All population AFs < 0.0001, or absent from gnomAD (population-aware)                                            |
 | PM4           | Moderate    | In-frame insertion/deletion or stop-loss variant in a non-repetitive region                                      |
-| PM5           | Moderate    | Novel missense at amino acid position with known pathogenic missense in ClinVar (requires protein index)         |
+| PM5           | Moderate    | Novel missense at amino acid position with known pathogenic missense in ClinVar (requires `--clinvar-protein-index` + `--reference-fasta`) |
 | PP3           | Supporting  | REVEL > 0.644, CADD ≥ 22.7 when REVEL unavailable, or SpliceAI > 0.5 on splice-adjacent                          |
 | PP3_MODERATE  | Moderate    | REVEL > 0.773 (ClinGen-calibrated), or CADD ≥ 28.1 when REVEL unavailable                                        |
 | PP3_STRONG    | Strong      | REVEL > 0.932 (ClinGen-calibrated)                                                                               |
@@ -536,7 +536,7 @@ When only two scores are available, weights redistribute proportionally. Single 
 | BA1           | Standalone  | Any population AF > 5% (standalone Benign, overrides all pathogenic evidence)                                    |
 | BS1           | Strong      | Any population AF > 1% (strong benign)                                                                           |
 | BS2           | Strong      | Homozygous in gnomAD for a dominant-disorder gene (observed in healthy controls)                                 |
-| BP1           | Supporting  | Missense in a gene where LoF is the established mechanism (requires protein index; not loadable from the CLI)    |
+| BP1           | Supporting  | Missense in a gene where LoF is the established mechanism (requires `--clinvar-protein-index`)                  |
 | BP3           | Supporting  | In-frame indel in a repetitive region (requires a repeat flag in the VCF INFO field)                             |
 | BP4           | Supporting  | REVEL < 0.290 (missense) or CADD < 10 (non-missense)                                                             |
 | BP4_MODERATE  | Moderate    | REVEL < 0.183 (ClinGen-calibrated)                                                                               |
