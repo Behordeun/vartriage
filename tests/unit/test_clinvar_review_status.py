@@ -62,6 +62,15 @@ _KEYS = [("chr1", pos, "A", "T") for pos in (2100, 2200, 2300, 2400)]
         ),
         ("no assertion criteria provided", ClinVarReviewStatus.NO_CRITERIA),
         ("no classification provided", ClinVarReviewStatus.NO_CRITERIA),
+        ("practice_guidelines", ClinVarReviewStatus.EXPERT_PANEL),
+        (
+            "conflicting_interpretations_of_pathogenicity",
+            ClinVarReviewStatus.CONFLICTING,
+        ),
+        (
+            "conflicting_classifications_of_pathogenicity",
+            ClinVarReviewStatus.CONFLICTING,
+        ),
         ("", None),
         ("some future status", None),
         (None, None),
@@ -99,6 +108,66 @@ def test_dict_backend_without_the_column_returns_no_status(tmp_path: Path) -> No
 
     assert db.lookup_batch(_KEYS[:1]) == [ClinVarAssertion.PATHOGENIC]
     assert db.lookup_batch_review_status(_KEYS[:1]) == [None]
+
+
+def test_dict_backend_finds_the_header_after_comment_lines(tmp_path: Path) -> None:
+    db = DictClinVarDatabase()
+    db.load(
+        _write(tmp_path, "clinvar.tsv", "# exported from ClinVar\n\n" + _WITH_REVIEW)
+    )
+
+    assert db.lookup_batch_review_status(_KEYS[:1]) == [
+        ClinVarReviewStatus.EXPERT_PANEL
+    ]
+
+
+@pytest.mark.parametrize("backend", ["dict", "polars"])
+def test_a_later_duplicate_row_replaces_the_review_status(
+    tmp_path: Path, backend: str
+) -> None:
+    text = (
+        f"{_HEADER}\treview_status\n"
+        "chr1\t2100\tA\tT\tPathogenic\treviewed by expert panel\n"
+        "chr1\t2100\tA\tT\tPathogenic\t\n"
+    )
+    db: object
+    if backend == "polars":
+        pytest.importorskip("polars")
+        from vartriage.annotation.clinvar_polars import PolarsClinVarDatabase
+
+        db = PolarsClinVarDatabase()
+    else:
+        db = DictClinVarDatabase()
+    db.load(_write(tmp_path, "clinvar.tsv", text))  # type: ignore[attr-defined]
+
+    assert db.lookup_batch_review_status(_KEYS[:1]) == [None], (  # type: ignore[attr-defined]
+        "the later row has no review status, so the earlier tier must not remain"
+    )
+
+
+def test_polars_backend_skips_the_cache_when_the_file_changes_during_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("polars")
+    from vartriage.annotation import clinvar_polars
+
+    path = _write(tmp_path, "clinvar.tsv", _WITH_REVIEW)
+    real_read_csv = clinvar_polars.pl.read_csv
+
+    def read_then_append(*args: object, **kwargs: object) -> object:
+        frame = real_read_csv(*args, **kwargs)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("chr1\t2500\tA\tT\tPathogenic\treviewed by expert panel\n")
+        return frame
+
+    writes: list[object] = []
+    monkeypatch.setattr(clinvar_polars.pl, "read_csv", read_then_append)
+    monkeypatch.setattr(
+        clinvar_polars, "try_write_cache", lambda *args: writes.append(args)
+    )
+    clinvar_polars.PolarsClinVarDatabase().load(path)
+
+    assert writes == [], "a file changed during load must not be cached"
 
 
 def test_polars_backend_reads_the_column_and_caches_it(tmp_path: Path) -> None:
@@ -184,8 +253,10 @@ def test_expert_panel_review_gives_pp5_strong_through_the_engine(
     tags = [r.evidence_tags for r in results]
 
     assert EvidenceTag.PP5_STRONG in tags[0], "an expert-panel record gives PP5_Strong"
+    assert EvidenceTag.PP5 not in tags[0], "an expert-panel record gives one PP5 tier"
     assert not {EvidenceTag.PP5, EvidenceTag.PP5_STRONG} & tags[1], (
         "a record without assertion criteria gives no PP5"
     )
     assert EvidenceTag.PP5 in tags[2] and EvidenceTag.PP5_STRONG not in tags[2]
     assert EvidenceTag.PP5 in tags[3], "an unrecognized status keeps Supporting PP5"
+    assert EvidenceTag.PP5_STRONG not in tags[3], "an unrecognized status is not Strong"

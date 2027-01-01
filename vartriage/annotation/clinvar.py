@@ -35,6 +35,7 @@ REVIEW_STATUS_COLUMN = "review_status"
 # (four review stars against three), so it takes the expert-panel strength.
 _REVIEW_STATUS_MAP: dict[str, ClinVarReviewStatus] = {
     "practice_guideline": ClinVarReviewStatus.EXPERT_PANEL,
+    "practice_guidelines": ClinVarReviewStatus.EXPERT_PANEL,
     "reviewed_by_expert_panel": ClinVarReviewStatus.EXPERT_PANEL,
     "criteria_provided_multiple_submitters_no_conflicts": (
         ClinVarReviewStatus.MULTIPLE_NO_CONFLICTS
@@ -42,6 +43,8 @@ _REVIEW_STATUS_MAP: dict[str, ClinVarReviewStatus] = {
     "criteria_provided_single_submitter": ClinVarReviewStatus.SINGLE_SUBMITTER,
     "criteria_provided_conflicting_interpretations": ClinVarReviewStatus.CONFLICTING,
     "criteria_provided_conflicting_classifications": ClinVarReviewStatus.CONFLICTING,
+    "conflicting_interpretations_of_pathogenicity": ClinVarReviewStatus.CONFLICTING,
+    "conflicting_classifications_of_pathogenicity": ClinVarReviewStatus.CONFLICTING,
     "no_assertion_criteria_provided": ClinVarReviewStatus.NO_CRITERIA,
     "no_classification_provided": ClinVarReviewStatus.NO_CRITERIA,
     "no_interpretation_for_the_single_variant": ClinVarReviewStatus.NO_CRITERIA,
@@ -241,6 +244,7 @@ class DictClinVarDatabase:
         data: dict[tuple[str, int, str, str], ClinVarAssertion] = {}
         reviews: dict[tuple[str, int, str, str], ClinVarReviewStatus] = {}
         review_column: int | None = None
+        is_header_seen = False
         path = resolve_path(path)
 
         with open(path, encoding="utf-8") as fh:
@@ -250,7 +254,8 @@ class DictClinVarDatabase:
                 if not stripped or stripped.startswith("#"):
                     continue
 
-                if line_num == 1 and stripped.lower().startswith("chrom"):
+                if not is_header_seen and stripped.lower().startswith("chrom"):
+                    is_header_seen = True
                     review_column = review_status_column(stripped.split("\t"))
                     continue
 
@@ -283,9 +288,16 @@ class DictClinVarDatabase:
 
                 key = (chrom, pos, ref, alt)
                 data[key] = assertion
-                if review_column is not None and review_column < len(parts):
-                    review = map_review_status(parts[review_column])
-                    if review is not None:
-                        reviews[key] = review
+                # A later duplicate row replaces the assertion, so it must
+                # also replace (or clear) the review tier paired with it.
+                review = (
+                    map_review_status(parts[review_column])
+                    if review_column is not None and review_column < len(parts)
+                    else None
+                )
+                if review is None:
+                    reviews.pop(key, None)
+                else:
+                    reviews[key] = review
 
         return data, reviews

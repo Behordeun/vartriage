@@ -127,6 +127,10 @@ class PolarsClinVarDatabase:
             self._loaded = True
             return
 
+        # The header and the rows are read in two opens. If the file changes
+        # between them, the parse may not match the file the cache would be
+        # stamped against, so the cache write is skipped.
+        stat_before = reference_path.stat()
         try:
             with open_text(reference_path) as fh:
                 header = fh.readline().rstrip("\r\n").split("\t")
@@ -185,7 +189,9 @@ class PolarsClinVarDatabase:
             key = (chroms[i], positions[i], refs[i], alts[i])
             self._data[key] = assertion
             review = map_review_status(review_values[i])
-            if review is not None:
+            if review is None:
+                self._review_statuses.pop(key, None)
+            else:
                 self._review_statuses[key] = review
 
         self._loaded = True
@@ -196,6 +202,16 @@ class PolarsClinVarDatabase:
             REVIEW_STATUS_COLUMN,
         )
 
+        stat_after = reference_path.stat()
+        if (stat_before.st_mtime_ns, stat_before.st_size) != (
+            stat_after.st_mtime_ns,
+            stat_after.st_size,
+        ):
+            logger.warning(
+                "%s changed while it was read; not caching the parsed ClinVar data",
+                reference_path,
+            )
+            return
         try_write_cache(reference_path, (self._data, self._review_statuses))
 
     def lookup_batch(
