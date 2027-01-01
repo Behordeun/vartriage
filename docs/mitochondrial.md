@@ -55,6 +55,8 @@ Heteroplasmy comes from allele depths (`AD`, as `ALT_depth / (REF_depth + ALT_de
 2. INFO `AD`, then INFO `AF`, which some callers write for single-sample output. With a named sample these are read only when the VCF has at most one sample, so a misspelled sample name in a trio VCF gives no heteroplasmy rather than the cohort `AF`.
 3. Without a named sample, the first sample's FORMAT `AD`, then its FORMAT `AF`.
 
+A multi-allelic record is split into one variant per ALT, and each split variant reads its own ALT's depth from `AD` and its own value from `AF`.
+
 ### Level classification
 
 | Category      | Range  | Clinical relevance                           |

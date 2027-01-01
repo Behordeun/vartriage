@@ -650,14 +650,14 @@ def _run_pipeline(
     return pipeline.run()
 
 
-def _count_records_up_to(vcf_path: Path, limit: int) -> int:
-    """Count VCF records, stopping once ``limit`` is reached."""
+def _count_variants_up_to(vcf_path: Path, limit: int) -> int:
+    """Count ALT alleles, as the pipeline splits them, stopping at ``limit``."""
     import pysam
 
     count = 0
     with pysam.VariantFile(str(vcf_path)) as vcf:
-        for _ in vcf:
-            count += 1
+        for record in vcf:
+            count += max(1, len(record.alts or ()))
             if count >= limit:
                 break
     return count
@@ -672,7 +672,7 @@ def _confirm_large_api_run(vcf_path: Path, *, no_confirm: bool) -> None:
     """
     if no_confirm:
         return
-    count = _count_records_up_to(vcf_path, API_CONFIRM_THRESHOLD + 1)
+    count = _count_variants_up_to(vcf_path, API_CONFIRM_THRESHOLD + 1)
     if count <= API_CONFIRM_THRESHOLD:
         return
     message = (
@@ -685,7 +685,9 @@ def _confirm_large_api_run(vcf_path: Path, *, no_confirm: bool) -> None:
             f"Note: {message} Pass --no-confirm to silence this note.", file=sys.stderr
         )
         return
-    answer = input(f"{message} Continue? [y/N] ").strip().lower()
+    # The prompt goes to stderr so it stays visible when stdout is redirected.
+    print(f"{message} Continue? [y/N] ", end="", file=sys.stderr, flush=True)
+    answer = sys.stdin.readline().strip().lower()
     if answer not in ("y", "yes"):
         print("Cancelled.", file=sys.stderr)
         sys.exit(1)

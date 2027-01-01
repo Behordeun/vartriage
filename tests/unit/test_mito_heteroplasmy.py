@@ -173,3 +173,33 @@ class TestExtractHeteroplasmyForNamedSample:
         result = extract_heteroplasmy(self._trio_info())
         assert result is not None
         assert abs(result.percentage - 16.7) < 0.1
+
+
+class TestExtractHeteroplasmyForSplitAlleles:
+    """A split allele of a multi-allelic site reads its own AD and AF value."""
+
+    def test_second_alt_reads_its_own_format_depth(self) -> None:
+        info = {
+            "_alt_index": 1,
+            "_pysam_samples": {"proband": {"AD": [600, 100, 300]}},
+        }
+        result = extract_heteroplasmy(info, sample_name="proband")
+        assert result is not None
+        assert abs(result.percentage - (300 / 900 * 100)) < 0.1, (
+            "the second ALT's depth, not the first, gives its heteroplasmy"
+        )
+
+    def test_second_alt_reads_its_own_allele_fraction(self) -> None:
+        info = {"_alt_index": 1, "_pysam_samples": {"s1": {"AF": [0.1, 0.35]}}}
+        result = extract_heteroplasmy(info)
+        assert result is not None
+        assert abs(result.percentage - 35.0) < 0.1
+
+    def test_depth_array_too_short_for_the_alt_gives_none(self) -> None:
+        info = {"_alt_index": 2, "AD": [600, 100]}
+        assert extract_heteroplasmy(info) is None
+
+    def test_biallelic_variants_read_the_first_alt(self) -> None:
+        result = extract_heteroplasmy({"AD": [700, 300]})
+        assert result is not None
+        assert abs(result.percentage - 30.0) < 0.1

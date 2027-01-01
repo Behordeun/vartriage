@@ -20,6 +20,10 @@ from vartriage.models.variant import Variant
 #: Consumed by InheritanceFilter, SampleExtractor, and maternal inheritance checks.
 PYSAM_SAMPLES_KEY: str = "_pysam_samples"
 
+#: Key in Variant.info giving a split allele's 0-based position among the
+#: record's ALTs. Set only on variants split from a multi-allelic record.
+ALT_INDEX_KEY: str = "_alt_index"
+
 
 class VCFParser:
     """Stream Variant records from a VCF or compressed VCF file.
@@ -259,6 +263,21 @@ class VCFParser:
         filter_status = self._extract_filter(record, line_number)
         info = self._extract_info(record, line_number)
 
+        if len(alt_alleles) == 1:
+            return [
+                Variant(
+                    chrom=chrom,
+                    pos=pos,
+                    id=variant_id,
+                    ref=ref,
+                    alt=alt_alleles[0],
+                    qual=qual,
+                    filter_status=filter_status,
+                    info=info,
+                )
+            ]
+        # Per-allele arrays (FORMAT AD, AF) stay unsplit, so each split
+        # allele records which ALT it is to pick its own value from them.
         return [
             Variant(
                 chrom=chrom,
@@ -268,9 +287,9 @@ class VCFParser:
                 alt=alt,
                 qual=qual,
                 filter_status=filter_status,
-                info=info,
+                info={**info, ALT_INDEX_KEY: index},
             )
-            for alt in alt_alleles
+            for index, alt in enumerate(alt_alleles)
         ]
 
     def _extract_filter(self, record: pysam.VariantRecord, line_number: int) -> str:
