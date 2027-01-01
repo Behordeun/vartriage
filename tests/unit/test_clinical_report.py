@@ -6,6 +6,7 @@ and the clinical report generator orchestration.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import stat
@@ -555,6 +556,37 @@ class TestClinicalReportGenerator:
         pathogenic_pos = html.index("Pathogenic</td>")
         vus_pos = html.index("VUS</td>")
         assert pathogenic_pos < vus_pos
+
+    def test_within_a_tier_the_phenotype_boosted_score_sets_the_order(
+        self,
+        sample_config: ClinicalReportConfig,
+        pathogenic_variant: ClassifiedVariant,
+        vus_variant: ClassifiedVariant,
+    ) -> None:
+        boosted_vus = dataclasses.replace(
+            vus_variant,
+            scored=dataclasses.replace(
+                _make_variant(
+                    classification=ACMGClassification.VUS,
+                    composite_rank=0.5,
+                    gene_name="SCN1A",
+                ).scored,
+                prioritization_score=1.0,
+            ),
+        )
+        generator = ClinicalReportGenerator(
+            config=sample_config, pipeline_version="0.5.0"
+        )
+
+        ordered = generator._sort_variants(
+            [vus_variant, boosted_vus, pathogenic_variant]
+        )
+
+        assert [v.scored.annotated.gene_name for v in ordered] == [
+            "BRCA1",
+            "SCN1A",
+            "ATM",
+        ], "Pathogenic first, then VUS by boosted score (1.0 above 0.62)"
 
 
 # --- Additional template engine coverage tests ---

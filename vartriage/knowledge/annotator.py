@@ -14,12 +14,21 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from dataclasses import replace
+from itertools import islice
 
 from vartriage.knowledge.config import KnowledgeBaseConfig
 from vartriage.knowledge.registry import GeneKnowledgeRegistry, apply_phenotype_boost
 from vartriage.models.variant import AnnotatedVariant, ScoredVariant
 
 logger = logging.getLogger(__name__)
+
+
+def _boosted_score_sort_key(variant: ScoredVariant) -> tuple[int, float]:
+    """Sort key for descending prioritization_score with missing scores last."""
+    score = variant.prioritization_score
+    if score is None:
+        return (1, 0.0)
+    return (0, -score)
 
 
 class GeneKnowledgeAnnotator:
@@ -91,30 +100,56 @@ class GeneKnowledgeAnnotator:
 
             yield replace(variant, gene_context=gene_context)
 
-    def boost_scores(self, scored: Iterator[ScoredVariant]) -> Iterator[ScoredVariant]:
-        """Apply phenotype-based boost to prioritization scores.
+    def boost_scores(
+        self, scored: Iterator[ScoredVariant], batch_size: int
+    ) -> Iterator[ScoredVariant]:
+        """Apply the phenotype boost and rank variants by the boosted score.
 
         Multiplies prioritization_score by (1 + phenotype_match_score).
-        Variants without gene_context or with zero overlap pass through
-        unchanged.
+        Variants without gene_context or with zero overlap keep their
+        score. composite_rank keeps the unboosted score, so a report shows
+        both values.
+
+        The prioritization engine emits variants in batches, each sorted by
+        composite_rank. This method reads the same batches and re-sorts a
+        batch by prioritization_score, descending with missing scores last,
+        when any variant in it was boosted. The sort is stable, so variants
+        with equal boosted scores keep the engine's order, and a batch with
+        no boosted variant passes through unchanged.
 
         Parameters
         ----------
         scored : Iterator[ScoredVariant]
             Scored variants from the prioritization engine.
+        batch_size : int
+            The prioritization engine's batch size. The engine scores one
+            output per input variant, so batches of this size line up with
+            the engine's sorted batches.
 
         Yields
         ------
         ScoredVariant
-            Variants with boosted prioritization_score where applicable.
+            Variants with boosted prioritization_score where applicable,
+            in boosted-score order within each batch.
         """
-        for variant in scored:
+        while True:
+            batch = list(islice(scored, batch_size))
+            if not batch:
+                return
+            yield from self._boost_batch(batch)
+
+    def _boost_batch(self, batch: list[ScoredVariant]) -> list[ScoredVariant]:
+        is_any_boosted = False
+        for i, variant in enumerate(batch):
             ctx = variant.annotated.gene_context
             if ctx is None or ctx.phenotype_match_score == 0.0:
-                yield variant
                 continue
-
             boosted = apply_phenotype_boost(
                 variant.prioritization_score, ctx.phenotype_match_score
             )
-            yield replace(variant, prioritization_score=boosted)
+            batch[i] = replace(variant, prioritization_score=boosted)
+            is_any_boosted = True
+
+        if is_any_boosted:
+            batch.sort(key=_boosted_score_sort_key)
+        return batch

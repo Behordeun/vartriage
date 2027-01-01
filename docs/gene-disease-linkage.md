@@ -63,7 +63,9 @@ boosted_score = prioritization_score * (1 + overlap)
 
 Where `overlap` = (number of patient HPO terms matching the gene) / (total patient HPO terms).
 
-The boost factor ranges from 1.0 (no match) to 2.0 (perfect match). This happens after prioritization scoring but before ACMG classification, so classification tiers are never violated by phenotype matching.
+The boost factor ranges from 1.0 (no match) to 2.0 (perfect match). It is applied after prioritization scoring and before ACMG classification, and it changes only the ranking: the ACMG classification of a variant does not depend on its phenotype match.
+
+The boosted value is reported as `prioritization_score`, and `composite_rank` keeps the unboosted score, so both appear in the JSON output (the CSV has `composite_rank` and `phenotype_match_score`). The JSON, CSV, VCF and PDF reports are ordered by `prioritization_score` within each scoring batch (10,000 variants by default). The clinical report orders its findings by classification tier, then by `prioritization_score` within each tier. Without `--hpo-terms`, `prioritization_score` equals `composite_rank` and the order is unchanged.
 
 ### Example
 
@@ -72,7 +74,7 @@ Patient presenting with seizures (HP:0001250) and intellectual disability (HP:00
 - **SCN1A** (Dravet syndrome): gene has both terms in HPO annotations. Overlap = 2/2 = 1.0. Score boosted by 2x.
 - **BRCA1** (breast cancer): gene HPO terms don't overlap with epilepsy. Overlap = 0/2 = 0.0. No boost.
 
-Result: SCN1A variants surface above BRCA1 in the prioritized output within the same classification tier.
+Result: a SCN1A variant with a base score of 0.6 ranks as 1.2, above a BRCA1 variant scored 0.9 in the same batch. In the clinical report it ranks above the BRCA1 variant when both have the same classification.
 
 ## Inheritance mode filtering
 

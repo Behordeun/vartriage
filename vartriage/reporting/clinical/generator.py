@@ -153,19 +153,20 @@ class ClinicalReportGenerator:
     def _sort_variants(
         self, variants: list[ClassifiedVariant]
     ) -> list[ClassifiedVariant]:
-        """Sort variants by tier priority then composite rank.
+        """Sort variants by tier priority then prioritization score.
 
         Primary sort: classification tier ascending (Pathogenic
-        first). Secondary sort: composite_rank descending within
-        the same tier. Variants with None composite_rank sort last
-        within their tier.
+        first). Secondary sort: prioritization_score descending within
+        the same tier. prioritization_score carries the phenotype boost
+        when HPO terms are given and equals composite_rank otherwise.
+        Variants with no score sort last within their tier.
         """
 
         def sort_key(
             v: ClassifiedVariant,
         ) -> tuple[int, float]:
             tier = _TIER_ORDER.get(v.classification, 99)
-            rank = v.scored.composite_rank
+            rank = v.scored.prioritization_score
             # Negate rank for descending order. None sorts last.
             rank_key = -rank if rank is not None else float("inf")
             return (tier, rank_key)

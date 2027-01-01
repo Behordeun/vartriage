@@ -74,7 +74,7 @@ VCFParser → QualityFilter → AnnotationEngine → [GeneKnowledgeAnnotator] �
 
 ## 4. Interpret the output
 
-The JSON output is an array of classified variants, ordered by `composite_rank`, highest first, with unranked variants last. Sorting is applied within each batch of variants rather than across the whole file:
+The JSON output is an array of classified variants, ordered by `prioritization_score`, highest first, with unranked variants last. Sorting is applied within each batch of variants rather than across the whole file. Without `--hpo-terms`, `prioritization_score` equals `composite_rank`; with it, `prioritization_score` carries the phenotype boost (see [gene-disease linkage](gene-disease-linkage.md#phenotype-driven-prioritization)):
 
 ```json
 [
