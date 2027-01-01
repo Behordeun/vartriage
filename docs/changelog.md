@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+
+- **REVEL from a tabix-indexed table**: when `--revel-scores` (`PrioritizationConfig.revel_scores_path`) names a bgzipped file (`.gz` or `.bgz`) with a `.tbi` or `.csi` index, the prioritization engine reads the rows around each batch of variants through `TabixScoreTable` instead of loading the table into a dict. On a 26,895-variant exome, peak memory goes from 14.3 GB to 6.1 GB and wall time from 57 to 23 seconds, with output identical record for record. On the eRepo benchmark the counts match `validation/expected_erepo.json` exactly. A file without an index is rejected with the command to build one, and a plain `.tsv` loads as before. The README gives the recipe for indexing the published GRCh38 table, which has rows without a GRCh38 position and a few out-of-order positions.
+
 ## [1.7.0] - 2027-01-01
 
 ### Added
