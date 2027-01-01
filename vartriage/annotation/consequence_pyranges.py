@@ -20,6 +20,34 @@ from vartriage.models.variant import (
 
 logger = logging.getLogger(__name__)
 
+# The cache holds the slimmed frames; a new tag keeps a cache written with
+# every GTF column from being read back.
+_CACHE_TAG = "pyranges-slim"
+
+_RELEVANT_FEATURES = frozenset({"exon", "CDS", "transcript", "gene"})
+
+_KEPT_COLUMNS = (
+    "Chromosome",
+    "Start",
+    "End",
+    "Strand",
+    "Feature",
+    "gene_id",
+    "gene_name",
+    # Some GFF3 sources carry the symbol only as Gene; gene_names_batch
+    # falls back to it before gene_id.
+    "Gene",
+    "transcript_id",
+)
+
+_CATEGORICAL_COLUMNS = ("Feature", "gene_id", "gene_name", "Gene", "transcript_id")
+
+# Tags of caches written by earlier releases for the same GTF. They are no
+# longer read, so loading removes them rather than leaving gigabytes behind.
+_OBSOLETE_CACHE_TAGS = ("pyranges",)
+
+_EXON_COLUMNS = ("Chromosome", "Start", "End", "Strand")
+
 try:
     import numpy as np
     import pandas as pd
@@ -96,7 +124,7 @@ class PyRangesIntervalIndex:
         # current backend mishandles). The cache file is co-located with the
         # GTF and shares its trust boundary (an attacker who can write the
         # cache can also write the GTF).
-        cached = try_load_cache(annotation_path, tag="pyranges")
+        cached = try_load_cache(annotation_path, tag=_CACHE_TAG)
         if cached is not None:
             self._gr, self._exon_gr = cached
             self._loaded = True
@@ -109,18 +137,12 @@ class PyRangesIntervalIndex:
                 f"{annotation_path}: failed to parse GTF/GFF - {exc}"
             ) from exc
 
-        # Filter to relevant features
-        relevant_features = {"exon", "CDS", "transcript", "gene"}
-        mask = gr.df["Feature"].isin(relevant_features)
-        self._gr = gr[mask]
-
-        # Separate exon intervals for splice site detection
-        exon_mask = gr.df["Feature"] == "exon"
-        self._exon_gr = gr[exon_mask]
+        self._gr, self._exon_gr = _slim_frames(gr)
         self._loaded = True
 
-        # Save cache for next run
-        try_write_cache(annotation_path, (self._gr, self._exon_gr), tag="pyranges")
+        # Removed before the write so its disk space is free for the new cache.
+        _remove_obsolete_caches(annotation_path)
+        try_write_cache(annotation_path, (self._gr, self._exon_gr), tag=_CACHE_TAG)
 
     def overlap(self, chrom: str, pos: int, ref: str, alt: str) -> list[dict[str, Any]]:
         """Return overlapping gene regions for a variant coordinate.
@@ -727,6 +749,47 @@ def _most_severe_consequence_pyranges(
             best_consequence = FunctionalConsequence(consequence_str)
 
     return best_consequence
+
+
+def _remove_obsolete_caches(annotation_path: Path) -> None:
+    """Delete caches of this GTF written under tags no release reads now.
+
+    An older vartriage install that shares the GTF rebuilds its own cache on
+    its next run, so removal costs it one parse at most.
+    """
+    from vartriage._internal.cache import cache_path_for
+
+    for tag in _OBSOLETE_CACHE_TAGS:
+        obsolete = cache_path_for(annotation_path, tag)
+        try:
+            obsolete.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            logger.warning("Could not remove obsolete GTF cache %s: %s", obsolete, exc)
+        else:
+            logger.info("Removed obsolete GTF cache %s", obsolete)
+
+
+def _slim_frames(gr: Any) -> tuple[Any, Any]:
+    """Keep only the features and columns the consequence path reads.
+
+    A GENCODE GTF parses to about 30 attribute columns of Python strings,
+    which take several gigabytes as a genome-wide frame. The annotator reads
+    only the coordinates, the feature type and the gene and transcript
+    identifiers, and the splice check reads only exon coordinates. Repeated
+    identifier and feature values are stored as categoricals.
+    """
+    df = gr.df
+    df = df.loc[df["Feature"].isin(_RELEVANT_FEATURES), :]
+    kept = [col for col in _KEPT_COLUMNS if col in df.columns]
+    df = df[kept].copy()
+    for col in _CATEGORICAL_COLUMNS:
+        if col in df.columns:
+            df[col] = df[col].astype("category")
+    exon_columns = [col for col in _EXON_COLUMNS if col in df.columns]
+    exon_df = df.loc[df["Feature"] == "exon", exon_columns].copy()
+    return pr.PyRanges(df), pr.PyRanges(exon_df)
 
 
 def _read_gtf_any_compression(annotation_path: Path) -> Any:

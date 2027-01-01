@@ -10,6 +10,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - **REVEL from a tabix-indexed table**: when `--revel-scores` (`PrioritizationConfig.revel_scores_path`) names a bgzipped file (`.gz` or `.bgz`) with a `.tbi` or `.csi` index, the prioritization engine reads the rows around each batch of variants through `TabixScoreTable` instead of loading the table into a dict. On a 26,895-variant exome, peak memory goes from 14.3 GB to 6.1 GB and wall time from 57 to 23 seconds, with output identical record for record. On the eRepo benchmark the counts match `validation/expected_erepo.json` exactly. A file without an index is rejected with the command to build one, and a plain `.tsv` loads as before. The README gives the recipe for indexing the published GRCh38 table, which has rows without a GRCh38 position and a few out-of-order positions.
 
+### Changed
+
+- **Smaller GTF cache in memory**: the pyranges consequence annotator keeps only the columns it reads (coordinates, strand, feature type, gene_id, gene_name, transcript_id), stores the feature type and identifiers as categoricals, and keeps only coordinates and strand for the splice check's exon frame. The cache tag changes to `pyranges-slim`, so a cache written with every attribute column is rebuilt on the first run. With the tabix-indexed REVEL table, the 26,895-variant HG002 exome peaks at 1.4 GB instead of 6.1 GB and takes 21 seconds, and the eRepo benchmark with a local gnomAD file peaks at 1.7 GB. A first run that builds the cache peaks at 6.6 GB. Output is identical record for record, and Stage 3, eRepo and the eRepo gnomAD SpliceAI benchmark match their expected files exactly.
+
+### Documentation
+
+- **Memory model**: `docs/architecture.md` lists which reference inputs are held in memory and which are read per batch, and ties the figures to the measured runs in `docs/validation.md`. The 0.1.0 figure of a 4M-variant genome under 2 GB RSS (left unchanged in that entry below) was measured before FASTA codon resolution, the transcript index, the splice checks and the later reference inputs were added, and is no longer given as a current bound. The README memory bullet states the scope of the measured figures.
+
 ## [1.7.0] - 2027-01-01
 
 ### Added

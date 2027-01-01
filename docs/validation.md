@@ -152,22 +152,28 @@ For a triage pre-filter, variants fall into three operational categories: **acti
 
 ## Runtime and Memory
 
-Measured on an Apple M3 Pro (12 cores, 36 GB RAM, macOS) with the code on `main` after 1.6.0 (commit `24d8f9d`). Every run used the GENCODE v46 GTF and the GRCh38 FASTA from disk, and the REVEL v1.3 table unless noted. Times are wall-clock seconds and memory is peak resident set size, both from `/usr/bin/time -l`. Each remote run started from its own empty or warm cache.
+Measured on an Apple M3 Pro (12 cores, 36 GB RAM, macOS) with the code that slims the GTF frames (commit `33abe98`, on top of 1.7.0 and the tabix-indexed REVEL reader), except the two runs from an empty remote cache, which are network-bound and were measured on 1.7.0 (commit `24d8f9d`). Every run used the GENCODE v46 GTF and the GRCh38 FASTA from disk, with the GTF cache already built unless noted. Times are wall-clock seconds and memory is peak resident set size, both from `/usr/bin/time -l`. Each remote run started from its own empty or warm cache. Every rerun matched the earlier output of the same run record for record, and the eRepo metrics matched exactly.
 
 The exome input is GIAB HG002 v4.2.1 (GRCh38) restricted to GENCODE v46 CDS plus 10 bp on each side: 26,895 variants. The slice is chr21 and chr22 of that exome: 930 variants.
 
-| Input | Frequency source | Wall time | Peak memory |
-| --- | --- | --- | --- |
-| Exome, 26,895 variants | None | 57 s | 14.3 GB |
-| Exome, 26,895 variants | None, and no REVEL | 18 s | 6.8 GB |
-| Exome, 26,895 variants | None, with the tabix-indexed REVEL table | 23 s | 6.1 GB |
-| Slice, 930 variants | None | 53 s | 8.0 GB |
-| Slice, 930 variants | Remote gnomAD, empty cache | 1,125 s | 9.9 GB |
-| Slice, 930 variants | Remote gnomAD, warm cache | 44 s | 9.2 GB |
-| eRepo benchmark, 22,113 variants | Local gnomAD v4.1 exomes file | 107 s | 8.7 GB |
-| eRepo benchmark, 22,113 variants | Remote gnomAD, empty cache | 2,234 s | 10.6 GB |
+| Input | Frequency source | REVEL table | Wall time | Peak memory |
+| --- | --- | --- | --- | --- |
+| Exome, 26,895 variants | None | Tabix-indexed | 21 s | 1.4 GB |
+| Exome, 26,895 variants | None | Tabix-indexed, first run (builds the GTF cache) | 56 s | 6.6 GB |
+| Exome, 26,895 variants | None | Plain TSV | 47 s | 10.6 GB |
+| Exome, 26,895 variants | None | None | 12 s | 1.6 GB |
+| Slice, 930 variants | None | Tabix-indexed | 8 s | 1.1 GB |
+| Slice, 930 variants | None | Plain TSV | 42 s | 8.8 GB |
+| Slice, 930 variants | Remote gnomAD, warm cache | Tabix-indexed | 8 s | 1.1 GB |
+| Slice, 930 variants | Remote gnomAD, warm cache | Plain TSV | 43 s | 9.4 GB |
+| Slice, 930 variants | Remote gnomAD, empty cache (1.7.0) | Plain TSV | 1,125 s | 9.9 GB |
+| eRepo benchmark, 22,113 variants | Local gnomAD v4.1 exomes file | Tabix-indexed | 60 s | 1.7 GB |
+| eRepo benchmark, 22,113 variants | Local gnomAD v4.1 exomes file | Plain TSV | 95 s | 10.1 GB |
+| eRepo benchmark, 22,113 variants | Remote gnomAD, empty cache (1.7.0) | Plain TSV | 2,234 s | 10.6 GB |
 
-- **Start-up.** Loading the GTF, FASTA and REVEL table takes about 50 seconds whatever the input size, which is why a 930-variant slice and a 26,895-variant exome take about the same time without a frequency source. The plain REVEL TSV adds about 40 seconds and 7.5 GB on the exome, because all 77 million scores load into memory. A bgzipped, tabix-indexed copy is read one region at a time and adds about 5 seconds and no memory to the run without REVEL; its row in the table was measured on the code that added the tabix path, and its output matched the plain-TSV run record for record. See the README's score file formats for how to build the indexed copy.
+- **Memory on an 8 GB machine.** With the tabix-indexed REVEL table, every run above peaks under 2 GB once the GTF cache exists. The first run on a new GTF parses it and writes the cache, which peaks at 6.6 GB and takes about 35 seconds more; later runs read the cache. The plain REVEL TSV loads all 77 million scores into memory, which adds about 35 seconds and 8 to 9 GB, so it needs a 16 GB machine. See the README's score file formats for how to build the indexed copy.
+- **What these runs do not cover.** None of them used a local CADD or SpliceAI file, or ClinVar. Those inputs load whole into memory and add to the peak in proportion to their size; their cost has not been measured here. No whole-genome input was run. See the [memory model](architecture.md#memory-model) for which inputs are read per batch and which are held in memory.
+- **Start-up.** With the plain TSV, loading the REVEL table dominates start-up, which is why the slice and the exome take about the same time. With the indexed table, start-up is a few seconds and run time follows the number of variants.
 - **Remote gnomAD.** A run from an empty cache is bound by the network, not the CPU: the slice used 129 seconds of CPU time in 1,125 seconds of wall time, about 1.2 seconds per variant on this connection. Cached results make a repeat run about as fast as a run without frequencies. Remote gnomAD suits gene panels and repeat runs. For an exome or genome, a first run from an empty cache takes hours, so use a local gnomAD copy. A local copy is also the choice when the queried regions must stay private, since the remote host sees which regions each run reads.
 - **Local gnomAD.** The local row used a file holding only the gnomAD v4.1 exome records at the eRepo positions, read through `--gnomad`. That backend reads the global allele frequency only. Against the published eRepo figures, the pathogenic-side counts were identical (TP 6,823, FP 8, FN 5,722), while 860 expert-benign variants moved from B/LB to VUS for want of the genomes records and per-population frequencies. A local copy meant for real runs should carry both.
 
