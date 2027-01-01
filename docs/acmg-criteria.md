@@ -144,17 +144,18 @@ Reputable source (ClinVar) reports the variant as Pathogenic.
 
 Fires when the variant has a ClinVar Pathogenic assertion and no conflicting Benign or Likely Benign assertion exists in ClinVar for the same variant.
 
-**Strength modulation by review status (v0.19.0):** when the ClinVar reference supplies a review status (the extended reference format with a `review_status` column), PP5 strength tracks the assertion's review level:
+**Strength modulation by review status:** when the local ClinVar reference has a `review_status` column (see [ClinVar](reference-files.md#clinvar)), PP5 strength tracks the assertion's review level:
 
 | Review status | PP5 strength |
 | ------------- | ------------ |
+| Practice guideline | Strong (PP5_Strong) |
 | Reviewed by expert panel | Strong (PP5_Strong) |
 | Criteria provided, multiple submitters, no conflicts | Supporting |
 | Criteria provided, single submitter | Supporting |
 | No assertion criteria provided | Does not fire |
 | Conflicting interpretations | Does not fire |
 
-When the reference uses the basic format (no `review_status` column), every Pathogenic assertion fires PP5 at Supporting, matching pre-v0.19.0 behavior.
+When the reference has no `review_status` column, or a record's value is empty or unrecognized, a Pathogenic assertion fires PP5 at Supporting. API mode does not pass ClinVar review status to the classifier, so PP5 fires at Supporting there.
 
 **Required data:** ClinVar annotations; the extended format with a review-status column for strength modulation.
 
