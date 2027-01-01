@@ -272,12 +272,30 @@ class AnnotationEngine:
                 for c, p, r, a in variant_keys
             ]
 
+        # Per-population frequencies, when the backend can provide them. This
+        # lets BA1/BS1/PM2 reason about a variant common in one ancestry but
+        # globally rare, instead of only the single global number.
+        population_frequencies, gnomad_spliceai, population_states = (
+            self._lookup_population_frequencies(variant_keys)
+        )
+
         frequency_consulted = self._frequency_db is not None
         frequencies: list[float | None]
         freq_states: list[ResolutionState | None]
 
         if frequency_consulted and self._frequency_db is not None:
-            if hasattr(self._frequency_db, "lookup_batch_resolutions"):
+            if hasattr(self._frequency_db, "lookup_batch_population_resolutions"):
+                # The population map carries the global AF of the same gnomAD
+                # record, with the same genomes fallback, so one remote range
+                # fetch serves both lookups. A separate global lookup would
+                # fetch every range again and, during an outage, repeat the
+                # deferred retry waits.
+                frequencies = [
+                    pop.global_af if pop is not None else None
+                    for pop in population_frequencies
+                ]
+                freq_states = list(population_states)
+            elif hasattr(self._frequency_db, "lookup_batch_resolutions"):
                 resolutions = self._frequency_db.lookup_batch_resolutions(variant_keys)
                 frequencies = [res.value for res in resolutions]
                 freq_states = [res.state for res in resolutions]
@@ -292,13 +310,6 @@ class AnnotationEngine:
         else:
             frequencies = [None] * len(batch)
             freq_states = [None] * len(batch)
-
-        # Per-population frequencies, when the backend can provide them. This
-        # lets BA1/BS1/PM2 reason about a variant common in one ancestry but
-        # globally rare, instead of only the single global number.
-        population_frequencies, gnomad_spliceai, population_states = (
-            self._lookup_population_frequencies(variant_keys)
-        )
 
         # Mitochondrial frequency fallback for chrM variants
         from vartriage.mito.genetic_code import is_mitochondrial
