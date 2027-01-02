@@ -175,3 +175,57 @@ def test_a_run_without_a_named_sample_omits_the_per_sample_fields(
     for record in json.loads(output.read_text(encoding="utf-8")):
         assert "zygosity" not in record
         assert "sample_depth" not in record
+
+
+def test_an_info_field_named_like_a_sample_key_is_not_read_as_a_genotype(
+    tmp_path: Path,
+) -> None:
+    vcf = tmp_path / "info.vcf"
+    vcf.write_text(
+        _VCF.split("#CHROM")[0]
+        + '##INFO=<ID=sample_gt,Number=1,Type=String,Description="x">\n'
+        + '##INFO=<ID=sample_dp,Number=1,Type=Integer,Description="x">\n'
+        + "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"
+        + "chr1\t1000\t.\tA\tG\t60\tPASS\tsample_gt=1/1;sample_dp=7\t"
+        + "GT:GQ\t0/1:99\n",
+        encoding="utf-8",
+    )
+    without_sample = tmp_path / "plain.json"
+    with_sample = tmp_path / "sample.json"
+
+    Pipeline(PipelineConfig(vcf_path=vcf, output_path=without_sample)).run()
+    Pipeline(
+        PipelineConfig(
+            vcf_path=vcf, output_path=with_sample, sample=SampleConfig(sample_name="S1")
+        )
+    ).run()
+
+    (plain,) = json.loads(without_sample.read_text(encoding="utf-8"))
+    (sampled,) = json.loads(with_sample.read_text(encoding="utf-8"))
+    assert "zygosity" not in plain, "no sample was named, so no sample fields"
+    assert sampled["zygosity"] == "Heterozygous", "FORMAT GT wins over INFO"
+    assert sampled["sample_depth"] is None, "an INFO sample_dp is not the sample's DP"
+    assert sampled["sample_genotype_quality"] == 99
+
+
+def test_a_partial_call_reports_unknown_zygosity_with_its_quality(
+    tmp_path: Path,
+) -> None:
+    vcf = tmp_path / "partial.vcf"
+    vcf.write_text(
+        _VCF.split("#CHROM")[0]
+        + "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"
+        + "chr1\t1000\t.\tA\tG\t60\tPASS\t.\tGT:GQ:DP\t./1:20:12\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "out.json"
+
+    Pipeline(
+        PipelineConfig(
+            vcf_path=vcf, output_path=output, sample=SampleConfig(sample_name="S1")
+        )
+    ).run()
+
+    (record,) = json.loads(output.read_text(encoding="utf-8"))
+    assert record["zygosity"] == "Unknown"
+    assert record["sample_depth"] == 12

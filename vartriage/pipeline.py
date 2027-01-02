@@ -385,15 +385,15 @@ class Pipeline:
         ) as parser:
             mito_variants, nuclear_iter = self._split_mito_variants(parser)
 
-            annotated = attach_genotype_fields(
-                self._build_annotated_stream(
-                    nuclear_iter,
-                    quality_filter,
-                    annotation_engine,
-                    api_annotation_engine,
-                    sample_names=parser.sample_names,
-                )
+            annotated = self._build_annotated_stream(
+                nuclear_iter,
+                quality_filter,
+                annotation_engine,
+                api_annotation_engine,
+                sample_names=parser.sample_names,
             )
+            if self._config.sample is not None or self._config.inheritance is not None:
+                annotated = attach_genotype_fields(annotated)
 
             annotated = self._apply_gene_stages(annotated)
 

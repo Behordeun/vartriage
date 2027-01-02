@@ -89,6 +89,10 @@ def copy_depth_fields(sample_entry: Mapping[str, Any], info: dict[str, Any]) -> 
     The filters strip the full per-sample data from ``info``, so the values
     ``quality_metrics_from_info`` reads have to be copied first.
     """
+    # A VCF INFO field with the same name must not stand in for a missing
+    # FORMAT value, so the keys are cleared before the sample's are copied.
+    info.pop(SAMPLE_DP_KEY, None)
+    info.pop(SAMPLE_AD_KEY, None)
     depth = sample_entry.get("DP")
     if depth is not None:
         info[SAMPLE_DP_KEY] = depth
@@ -100,7 +104,14 @@ def copy_depth_fields(sample_entry: Mapping[str, Any], info: dict[str, Any]) -> 
 def attach_genotype_fields(
     annotated: Iterator[AnnotatedVariant],
 ) -> Iterator[AnnotatedVariant]:
-    """Set zygosity and quality_metrics on variants that carry a sample GT."""
+    """Set zygosity and quality_metrics on variants that carry a sample GT.
+
+    Call this only for runs that name a sample or a trio proband: the
+    filters for those runs write ``sample_gt`` on every variant they keep,
+    so an INFO field of the same name cannot be read as a genotype.
+    quality_metrics is always set for these variants, with None values when
+    the sample has no DP, GQ or AD, so it marks a variant as sample-derived.
+    """
     for variant in annotated:
         info = variant.variant.info
         genotype = info.get(SAMPLE_GT_KEY)
@@ -111,7 +122,9 @@ def attach_genotype_fields(
         yield replace(
             variant,
             zygosity=zygosity_from_genotype(genotype, alt_index),
-            quality_metrics=quality_metrics_from_info(info, alt_index),
+            quality_metrics=(
+                quality_metrics_from_info(info, alt_index) or VariantQualityMetrics()
+            ),
         )
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from vartriage._internal.path_safety import resolve_path
-from vartriage.models.variant import ClassifiedVariant, Zygosity
+from vartriage.models.variant import ClassifiedVariant
 
 # Output field order as specified in requirements
 _OUTPUT_FIELDS: tuple[str, ...] = (
@@ -76,11 +76,12 @@ def _variant_to_dict(variant: ClassifiedVariant) -> dict[str, Any]:
     if annotated.secondary_finding:
         record["secondary_finding"] = True
 
-    # Per-sample fields appear only for runs with --sample or a trio.
-    if annotated.zygosity is not Zygosity.UNKNOWN:
-        record["zygosity"] = annotated.zygosity.value
+    # Per-sample fields appear together, only for runs with --sample or a
+    # trio, where quality_metrics is always set. Unknown zygosity is kept so
+    # a no-call reads differently from a run without a named sample.
     if annotated.quality_metrics is not None:
         metrics = annotated.quality_metrics
+        record["zygosity"] = annotated.zygosity.value
         record["sample_depth"] = metrics.depth
         record["sample_genotype_quality"] = metrics.genotype_quality
         record["sample_allele_balance"] = metrics.allele_balance
