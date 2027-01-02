@@ -395,6 +395,9 @@ class VCFParser:
                 gq = sample.get("GQ")
                 if gq is not None:
                     entry["GQ"] = gq
+                dp = sample.get("DP")
+                if dp is not None:
+                    entry["DP"] = dp
                 ad = sample.get("AD")
                 if ad is not None:
                     entry["AD"] = list(ad) if isinstance(ad, tuple) else ad

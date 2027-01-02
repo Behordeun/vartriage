@@ -11,6 +11,7 @@ import re
 from collections.abc import Generator, Iterator
 from typing import ClassVar
 
+from vartriage.annotation.genotype import copy_depth_fields
 from vartriage.models.config import InheritanceConfig
 from vartriage.models.variant import Variant
 
@@ -545,6 +546,7 @@ class InheritanceFilter:
         new_info["sample_name"] = self._proband
         if gq is not None:
             new_info["sample_gq"] = gq
+        copy_depth_fields(proband_entry, new_info)
         new_info["inheritance_pattern"] = patterns
 
         return Variant(

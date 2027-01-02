@@ -18,6 +18,7 @@ from vartriage._internal.path_safety import resolve_path
 from vartriage._internal.warning_accumulator import WarningAccumulator
 from vartriage.annotation.clinvar_protein_index import ClinVarProteinIndex
 from vartriage.annotation.engine import AnnotationEngine
+from vartriage.annotation.genotype import attach_genotype_fields
 from vartriage.classification.acmg import ACMGClassifier
 from vartriage.filter.quality_filter import QualityFilter
 from vartriage.io.exceptions import ReferenceFileError
@@ -391,6 +392,8 @@ class Pipeline:
                 api_annotation_engine,
                 sample_names=parser.sample_names,
             )
+            if self._config.sample is not None or self._config.inheritance is not None:
+                annotated = attach_genotype_fields(annotated)
 
             annotated = self._apply_gene_stages(annotated)
 
