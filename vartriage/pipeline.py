@@ -18,6 +18,7 @@ from vartriage._internal.path_safety import resolve_path
 from vartriage._internal.warning_accumulator import WarningAccumulator
 from vartriage.annotation.clinvar_protein_index import ClinVarProteinIndex
 from vartriage.annotation.engine import AnnotationEngine
+from vartriage.annotation.genotype import attach_genotype_fields
 from vartriage.classification.acmg import ACMGClassifier
 from vartriage.filter.quality_filter import QualityFilter
 from vartriage.io.exceptions import ReferenceFileError
@@ -384,12 +385,14 @@ class Pipeline:
         ) as parser:
             mito_variants, nuclear_iter = self._split_mito_variants(parser)
 
-            annotated = self._build_annotated_stream(
-                nuclear_iter,
-                quality_filter,
-                annotation_engine,
-                api_annotation_engine,
-                sample_names=parser.sample_names,
+            annotated = attach_genotype_fields(
+                self._build_annotated_stream(
+                    nuclear_iter,
+                    quality_filter,
+                    annotation_engine,
+                    api_annotation_engine,
+                    sample_names=parser.sample_names,
+                )
             )
 
             annotated = self._apply_gene_stages(annotated)

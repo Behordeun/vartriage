@@ -5,6 +5,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Iterator
 
+from vartriage.annotation.genotype import copy_depth_fields
 from vartriage.models.config import SampleConfig
 from vartriage.models.variant import Variant
 from vartriage.models.warnings import MissingDataWarning
@@ -98,6 +99,7 @@ class SampleExtractor:
             new_info["sample_name"] = self._sample_name
             if gq is not None:
                 new_info["sample_gq"] = gq
+            copy_depth_fields(sample_entry, new_info)
 
             yield Variant(
                 chrom=variant.chrom,

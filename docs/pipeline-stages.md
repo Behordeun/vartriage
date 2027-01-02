@@ -71,7 +71,7 @@ Extracts a single sample from multi-sample VCFs, keeping only variants where the
 
 **Input:** Iterator of `Variant` (with `_pysam_samples` in info dict).
 
-**Output:** Iterator of `Variant` (subset, with `sample_gt` and `sample_name` in info dict).
+**Output:** Iterator of `Variant` (subset, with `sample_gt`, `sample_name` and, when the VCF has them, `sample_gq`, `sample_dp` and `sample_ad` in info dict).
 
 **Behavior:**
 
@@ -79,7 +79,9 @@ Extracts a single sample from multi-sample VCFs, keeping only variants where the
 - Filters to variants where the sample's genotype contains at least one alt allele
 - Optionally applies a genotype quality (GQ) threshold
 - Variants below GQ threshold are dropped
-- Populates `zygosity` and `quality_metrics` on downstream `AnnotatedVariant` (v0.10.0+)
+- After annotation, `zygosity` and `quality_metrics` on `AnnotatedVariant` are set from these values. The inheritance filter (trio mode) attaches the same keys for the proband, so trio runs get them too.
+
+`zygosity` is Heterozygous, Homozygous_Alt, Hemizygous (a haploid call) or Unknown (a missing or partly missing call, or one that does not carry this ALT). For an allele split from a multi-allelic record, the GT allele numbers and the AD entry are read for that allele's own ALT index, so `1/2` is heterozygous for each ALT. `quality_metrics` holds FORMAT DP (or the sum of AD when DP is absent), GQ, and the allele balance, this ALT's AD over the sum of AD. `is_low_confidence` is not set by the pipeline. JSON output adds `zygosity`, `sample_depth`, `sample_genotype_quality` and `sample_allele_balance` for these runs; without `--sample` or a trio the fields are left out.
 
 **Errors:**
 
