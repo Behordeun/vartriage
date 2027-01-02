@@ -238,6 +238,8 @@ class TestVEPNoFrequencyFallback:
         engine = APIAnnotationEngine.__new__(APIAnnotationEngine)
         engine._warnings = []
         engine._batch_size = 100
+        engine._local_frequency_db = None
+        engine._local_clinvar_db = None
 
         mock_vep_client = MagicMock()
         mock_vep_ann = VEPAnnotation(

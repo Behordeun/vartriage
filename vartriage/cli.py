@@ -572,10 +572,10 @@ def _run_pipeline(
     genome_build: str = getattr(args, "genome_build", "grch38")
     mode: str = getattr(args, "mode", "local")
 
-    # Build API config if mode requires it
-    api_config = _build_api_config(args, mode, genome_build)
-
     paths = _resolve_reference_paths(args, use_bundles, genome_build)
+
+    # Build API config if mode requires it
+    api_config = _build_api_config(args, mode, genome_build, paths)
     protein_index_path: Path | None = getattr(args, "clinvar_protein_index", None)
 
     annotation_config: AnnotationConfig | None = None
@@ -760,10 +760,17 @@ def _build_api_config(
     args: argparse.Namespace,
     mode: str,
     genome_build: str,
+    paths: dict[str, Path | None],
 ) -> object | None:
-    """Build APIConfig if mode is api or hybrid. Returns None for local mode."""
+    """Build APIConfig if mode is api or hybrid. Returns None for local mode.
+
+    Hybrid mode passes the local gnomAD and ClinVar paths to the API engine,
+    which reads them before the APIs. In api mode those files are not read,
+    so a note says so instead of ignoring them silently.
+    """
     if mode == "local":
         return None
+    _note_unused_local_files(mode, paths)
 
     try:
         from vartriage.api.config import APIConfig
@@ -777,11 +784,40 @@ def _build_api_config(
 
     api_key: str | None = getattr(args, "api_key", None)
 
+    local_paths: dict[str, Path | None] = {}
+    if mode == "hybrid":
+        local_paths = {
+            "local_gnomad_path": paths["gnomad"],
+            "local_clinvar_path": paths["clinvar"],
+        }
     return APIConfig.load(
         mode=mode,
         genome_build=genome_build,
         ncbi_api_key=api_key,
+        **local_paths,
     )
+
+
+def _note_unused_local_files(mode: str, paths: dict[str, Path | None]) -> None:
+    """Print a stderr note for local reference files the given mode ignores."""
+    unused = ["--gene-annotation"] if paths["gene_annotation"] is not None else []
+    if mode == "api":
+        unused += [
+            flag
+            for flag, key in (("--gnomad", "gnomad"), ("--clinvar", "clinvar"))
+            if paths[key] is not None
+        ]
+    if unused:
+        print(
+            f"Note: {', '.join(unused)} not used in --mode {mode}; VEP supplies "
+            "consequence and gene"
+            + (
+                ", and --mode hybrid reads local gnomAD and ClinVar"
+                if mode == "api"
+                else ""
+            ),
+            file=sys.stderr,
+        )
 
 
 def _resolve_reference_paths(

@@ -19,8 +19,8 @@ vartriage --vcf panel.vcf --output results.json --mode api
 # Use an NCBI API key for higher ClinVar rate limits
 vartriage --vcf panel.vcf --output results.json --mode api --api-key YOUR_KEY
 
-# Hybrid: local gnomAD + API for everything else
-vartriage --vcf panel.vcf --output results.json --mode hybrid --gnomad local_gnomad.tsv
+# Hybrid: local gnomAD and ClinVar first, API for the rest
+vartriage --vcf panel.vcf --output results.json --mode hybrid --gnomad local_gnomad.tsv --clinvar clinvar.tsv
 ```
 
 A run in `api` or `hybrid` mode with more than 1,000 variants asks for confirmation on an interactive terminal first. When stdin is not a terminal, as in a script or a workflow manager, the run goes ahead and prints a note on stderr instead. Pass `--no-confirm` to skip the check.
@@ -31,7 +31,15 @@ A run in `api` or `hybrid` mode with more than 1,000 variants asks for confirmat
 | ------ | ---------- |
 | `local` (default) | File-based backends only. Requires local reference files. |
 | `api` | All annotation via remote APIs. No local files needed (except REVEL for PP3). |
-| `hybrid` | Local files where available, API fills in any missing sources. |
+| `hybrid` | VEP for consequence and gene. Local `--gnomad` and `--clinvar` files are read first, and the APIs fill the variants they do not list. |
+
+### How hybrid mode combines sources
+
+Hybrid mode reads the files given with `--gnomad` and `--clinvar` (or `APIConfig.local_gnomad_path` and `local_clinvar_path`), in any format local mode accepts.
+
+- **Frequency:** a local gnomAD record wins over the VEP frequency. For a variant the local file does not list, the VEP frequency is used. When neither has one, the variant counts as absent from gnomAD, as in local mode, so PM2 can apply. Without a local gnomAD file, a missing VEP frequency stays a failed lookup and PM2 is not assigned.
+- **ClinVar:** the ClinVar API is asked only about variants the local file does not list. A local file with a `review_status` column sets PP5 strength; assertions from the ClinVar API carry no review status.
+- **Consequence and gene:** always from VEP. `--gene-annotation` is not read in `api` or `hybrid` mode, and the CLI prints a note when it is given. In `api` mode, `--gnomad` and `--clinvar` are not read either, with the same note.
 
 ## What Each API Provides
 
