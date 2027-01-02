@@ -151,7 +151,7 @@ pipeline = Pipeline(config)
 pipeline.run()
 ```
 
-The `--proband/--mother/--father` flags are mutually exclusive with `--sample`. Compound het detection requires annotation (gene names needed for grouping), so provide annotation references when using that pattern.
+The `--proband/--mother/--father` flags are mutually exclusive with `--sample`. Compound het detection requires annotation (gene names needed for grouping). With `use_bundles=True` the GENCODE bundle supplies it, so install it first with `vartriage bundle download --bundle gencode`, or pass `annotation=AnnotationConfig(gene_annotation_path=...)`. Without either, `Pipeline` raises `ValueError` for the `compound_het` pattern.
 
 ## Accessing individual stages
 

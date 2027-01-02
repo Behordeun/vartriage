@@ -795,26 +795,9 @@ def _resolve_reference_paths(
     if not use_bundles:
         return paths
 
-    from vartriage.bundle.storage import BundleStorage
+    from vartriage.bundle.resolve import resolve_bundle_paths
 
-    storage = BundleStorage()
-
-    bundle_names = {
-        "gene_annotation": "gencode",
-        "gnomad": "gnomad-exomes-chr22",
-        "clinvar": "clinvar",
-        "cadd_scores": "cadd",
-        "revel_scores": "revel",
-        "spliceai_scores": "spliceai",
-    }
-
-    for key, bundle_name in bundle_names.items():
-        if paths[key] is None and (
-            resolved := storage.resolve_path(genome_build, bundle_name)
-        ):
-            paths[key] = resolved
-
-    return paths
+    return resolve_bundle_paths(paths, genome_build)
 
 
 ConfigT = TypeVar("ConfigT")

@@ -220,33 +220,6 @@ def _resolve_paths(config: CohortCLIConfig) -> dict[str, Path | None]:
     if not config.use_bundles:
         return paths
 
-    from vartriage.bundle.storage import BundleStorage
+    from vartriage.bundle.resolve import resolve_bundle_paths
 
-    storage = BundleStorage()
-
-    bundle_names = {
-        "gene_annotation": "gencode",
-        "gnomad": "gnomad-exomes-chr22",
-        "clinvar": "clinvar",
-        "cadd_scores": "cadd",
-        "revel_scores": "revel",
-        "spliceai_scores": "spliceai",
-    }
-
-    for key, bundle_name in bundle_names.items():
-        if paths[key] is not None:
-            continue
-        resolved = storage.resolve_path(config.genome_build, bundle_name)
-        if resolved is not None:
-            paths[key] = resolved
-        else:
-            logger.warning(
-                "Bundle '%s' for reference '%s' not installed; "
-                "this annotation source will be unavailable. "
-                "Install with: vartriage bundle download --bundle %s",
-                bundle_name,
-                key,
-                bundle_name,
-            )
-
-    return paths
+    return resolve_bundle_paths(paths, config.genome_build, warn_missing=True)
