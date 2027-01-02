@@ -214,3 +214,45 @@ def test_cli_passes_local_files_only_in_hybrid_mode(
     stderr = capsys.readouterr().err
     if mode == "api":
         assert "--gnomad, --clinvar not used in --mode api" in stderr
+
+
+def test_a_toml_local_path_is_dropped_outside_hybrid_mode(tmp_path: Path) -> None:
+    toml = _write(tmp_path, "api.toml", '[api]\nlocal_gnomad_path = "gnomad.tsv"\n')
+
+    api = APIConfig.load(toml, mode="api", cache_path=tmp_path / "c.db")
+    hybrid = APIConfig.load(toml, mode="hybrid", cache_path=tmp_path / "c.db")
+
+    assert api.local_gnomad_path is None
+    assert hybrid.local_gnomad_path == Path("gnomad.tsv")
+
+
+def test_an_unparsable_local_file_fails_before_api_resources_open(
+    tmp_path: Path,
+) -> None:
+    from vartriage.io.exceptions import ReferenceFileError
+
+    bad = _write(
+        tmp_path,
+        "bad.tsv",
+        "chrom\tpos\tref\talt\tclinical_significance\n"
+        "chr1\tnot-a-position\tA\tG\tPathogenic\n",
+    )
+
+    with pytest.raises(ReferenceFileError):
+        _engine(tmp_path, local_clinvar_path=bad)
+
+    assert not (tmp_path / "cache.db").exists(), "no cache may be opened"
+
+
+def test_a_local_gnomad_failure_is_reported_when_vep_is_down(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    engine._local_frequency_db = MagicMock(
+        spec=["lookup_batch"], lookup_batch=MagicMock(return_value=[None])
+    )
+    engine._vep.annotate_batch = MagicMock(return_value=[None])
+    engine._clinvar.lookup_batch = MagicMock(return_value=[None])
+
+    list(engine.annotate(iter([_variant(_LOCAL_ABSENT)])))
+
+    sources = {w.source for w in engine.warnings}
+    assert {"VEP", "gnomAD"} <= sources

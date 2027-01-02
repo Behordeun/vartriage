@@ -11,6 +11,7 @@ All rate limits and timeouts are validated at construction time.
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from dataclasses import dataclass, field
@@ -18,6 +19,8 @@ from pathlib import Path
 from typing import Literal
 
 from vartriage._internal.path_safety import resolve_path
+
+logger = logging.getLogger(__name__)
 
 NCBI_RATE_LIMIT_WITHOUT_KEY = 3.0
 
@@ -227,6 +230,15 @@ class APIConfig:
 
         # Explicit overrides take final priority
         merged.update({k: v for k, v in overrides.items() if v is not None})
+
+        # A TOML file can name local files for hybrid runs; a run in another
+        # mode does not read them, so they are dropped rather than rejected.
+        if merged.get("mode") != "hybrid":
+            for local_key in ("local_gnomad_path", "local_clinvar_path"):
+                if merged.pop(local_key, None) is not None:
+                    logger.info(
+                        "%s is read only in hybrid mode; ignoring it", local_key
+                    )
 
         # TOML gives paths as strings
         for path_key in ("cache_path", "local_gnomad_path", "local_clinvar_path"):

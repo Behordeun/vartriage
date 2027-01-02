@@ -55,6 +55,25 @@ class APIAnnotationEngine:
         self._batch_size = config.vep_batch_size
         self._warnings: list[MissingDataWarning] = []
 
+        # Hybrid mode: local reference files read before the APIs. They load
+        # before any cache or HTTP client exists, so a file that fails to
+        # parse leaves nothing open. The deferred import keeps the local
+        # backends out of a plain API run.
+        self._local_frequency_db: FrequencyDatabase | None = None
+        self._local_clinvar_db: ClinVarDatabase | None = None
+        if (
+            config.local_gnomad_path is not None
+            or config.local_clinvar_path is not None
+        ):
+            from vartriage.annotation.engine import (
+                build_clinvar_db,
+                build_frequency_db,
+            )
+
+            if config.local_gnomad_path is not None:
+                self._local_frequency_db = build_frequency_db(config.local_gnomad_path)
+            self._local_clinvar_db = build_clinvar_db(config.local_clinvar_path)
+
         # Shared cache and per-service resilience components
         self._cache = ResponseCache(
             db_path=config.cache_path,
@@ -90,23 +109,6 @@ class APIAnnotationEngine:
             timeout=(config.connect_timeout, config.read_timeout),
             proxy_url=config.proxy_url,
         )
-
-        # Hybrid mode: local reference files read before the APIs. Deferred
-        # import keeps the local backends out of a plain API run.
-        self._local_frequency_db: FrequencyDatabase | None = None
-        self._local_clinvar_db: ClinVarDatabase | None = None
-        if (
-            config.local_gnomad_path is not None
-            or config.local_clinvar_path is not None
-        ):
-            from vartriage.annotation.engine import (
-                build_clinvar_db,
-                build_frequency_db,
-            )
-
-            if config.local_gnomad_path is not None:
-                self._local_frequency_db = build_frequency_db(config.local_gnomad_path)
-            self._local_clinvar_db = build_clinvar_db(config.local_clinvar_path)
 
         self._clinvar = ClinVarClient(
             rate_limiter=clinvar_limiter,
@@ -258,8 +260,16 @@ class APIAnnotationEngine:
         sources: list[tuple[str, str]] = []
         if not vep_responded:
             sources.append(("VEP", "api_error"))
-        elif freq_state is ResolutionState.LOOKUP_FAILED:
-            # VEP responded but had no gnomAD data for this position
+        # With VEP down and no local gnomAD, the VEP warning already covers
+        # the missing frequency; a local file that also had no answer is a
+        # separate failed source.
+        is_frequency_source_consulted = (
+            vep_responded or self._local_frequency_db is not None
+        )
+        if (
+            freq_state is ResolutionState.LOOKUP_FAILED
+            and is_frequency_source_consulted
+        ):
             sources.append(("gnomAD", "lookup_failed"))
         if clinvar_unknown:
             sources.append(("ClinVar", "not_found"))

@@ -655,6 +655,8 @@ url = ""                              # e.g., "http://proxy:8080"
 | `local_gnomad_path` | `Path \| None` | `None` | Hybrid mode only: local gnomAD read before VEP |
 | `local_clinvar_path` | `Path \| None` | `None` | Hybrid mode only: local ClinVar read before the ClinVar API |
 
+Setting `local_gnomad_path` or `local_clinvar_path` directly with a mode other than `hybrid` raises `ValueError`. When they come from the TOML file and the run uses another mode, `APIConfig.load` drops them.
+
 ### Environment Variables
 
 | Variable | Overrides |
