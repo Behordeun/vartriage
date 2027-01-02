@@ -9,7 +9,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TypeVar, cast
 
 from vartriage._internal.path_safety import resolve_path
-from vartriage.models.config import ClinicalReportConfig, InheritanceConfig
+from vartriage.models.config import (
+    SUPPORTED_GENOME_BUILDS,
+    ClinicalReportConfig,
+    InheritanceConfig,
+)
 
 if TYPE_CHECKING:
     from vartriage.knowledge.config import KnowledgeBaseConfig
@@ -129,6 +133,7 @@ def _add_reference_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--genome-build",
         type=str,
+        choices=sorted(SUPPORTED_GENOME_BUILDS),
         default="grch38",
         help="Genome build for bundle resolution (default: grch38)",
     )

@@ -102,6 +102,34 @@ def test_missing_bundles_are_logged_when_requested(
         )
 
     assert "vartriage bundle download --bundle revel" in caplog.text
+    assert len(caplog.records) == 1, "only the slot the caller passed is resolved"
+
+
+def test_a_configured_spliceai_database_skips_the_spliceai_bundle(
+    tmp_path: Path,
+) -> None:
+    looked_up: list[str] = []
+
+    class _RecordingStorage(_FakeStorage):
+        def resolve_path(
+            self, build: str, bundle_name: str, strict: bool = False
+        ) -> Path | None:
+            looked_up.append(bundle_name)
+            return None
+
+    config = PipelineConfig(
+        vcf_path=_vcf(tmp_path),
+        output_path=tmp_path / "out.json",
+        prioritization=PrioritizationConfig(
+            spliceai_db_path=_touch(tmp_path, "spliceai.db")
+        ),
+        use_bundles=True,
+    )
+
+    resolved = apply_bundles(config, storage=_RecordingStorage({}))
+
+    assert "spliceai" not in looked_up
+    assert resolved.prioritization.spliceai_scores_path is None
 
 
 def test_apply_bundles_builds_annotation_and_scores_from_bundles(
@@ -204,3 +232,40 @@ def test_pipeline_rejects_an_unsupported_genome_build(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="genome_build"):
         Pipeline(config)
+
+
+def test_pipeline_rejects_an_api_build_that_differs_from_the_pipeline_build(
+    tmp_path: Path,
+) -> None:
+    from vartriage.api.config import APIConfig
+
+    config = PipelineConfig(
+        vcf_path=_vcf(tmp_path),
+        output_path=tmp_path / "out.json",
+        genome_build="grch38",
+        api=APIConfig(mode="api", genome_build="grch37"),
+    )
+
+    with pytest.raises(ValueError, match="must match"):
+        Pipeline(config)
+
+
+def test_cli_rejects_an_unsupported_genome_build(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from vartriage.cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "--vcf",
+                str(_vcf(tmp_path)),
+                "--output",
+                str(tmp_path / "out.json"),
+                "--genome-build",
+                "hg38",
+            ]
+        )
+
+    assert exc.value.code == 2
+    assert "--genome-build" in capsys.readouterr().err

@@ -43,8 +43,8 @@ def resolve_bundle_paths(
     Parameters
     ----------
     paths : dict[str, Path | None]
-        Reference paths keyed by the slots in ``BUNDLE_NAMES``. A slot that
-        already has a path keeps it.
+        Reference paths keyed by slots from ``BUNDLE_NAMES``. Only the slots
+        present are resolved, and a slot that already has a path keeps it.
     genome_build : str
         Assembly whose bundles are used, ``grch37`` or ``grch38``.
     storage : BundleStorage | None
@@ -66,7 +66,7 @@ def resolve_bundle_paths(
     bundle_storage = storage if storage is not None else BundleStorage()
     resolved = dict(paths)
     for slot, bundle_name in BUNDLE_NAMES.items():
-        if resolved.get(slot) is not None:
+        if slot not in resolved or resolved[slot] is not None:
             continue
         bundle_path = bundle_storage.resolve_path(genome_build, bundle_name)
         if bundle_path is not None:
@@ -109,18 +109,19 @@ def apply_bundles(
 
     annotation = config.annotation
     prioritization = config.prioritization
+    slots: dict[str, Path | None] = {
+        "gene_annotation": annotation.gene_annotation_path if annotation else None,
+        "gnomad": annotation.gnomad_path if annotation else None,
+        "clinvar": annotation.clinvar_path if annotation else None,
+        "cadd_scores": prioritization.cadd_scores_path,
+        "revel_scores": prioritization.revel_scores_path,
+    }
+    # A configured SpliceAI database excludes a SpliceAI score table, so the
+    # bundle is not looked up (or checksummed) at all.
+    if prioritization.spliceai_db_path is None:
+        slots["spliceai_scores"] = prioritization.spliceai_scores_path
     paths = resolve_bundle_paths(
-        {
-            "gene_annotation": annotation.gene_annotation_path if annotation else None,
-            "gnomad": annotation.gnomad_path if annotation else None,
-            "clinvar": annotation.clinvar_path if annotation else None,
-            "cadd_scores": prioritization.cadd_scores_path,
-            "revel_scores": prioritization.revel_scores_path,
-            "spliceai_scores": prioritization.spliceai_scores_path,
-        },
-        config.genome_build,
-        storage=storage,
-        warn_missing=True,
+        slots, config.genome_build, storage=storage, warn_missing=True
     )
 
     gene_annotation = paths["gene_annotation"]
@@ -135,13 +136,7 @@ def apply_bundles(
             clinvar_path=paths["clinvar"],
         )
 
-    # A SpliceAI database already configured takes the SpliceAI slot, and
-    # the two sources are mutually exclusive.
-    spliceai_scores = (
-        prioritization.spliceai_scores_path
-        if prioritization.spliceai_db_path is not None
-        else paths["spliceai_scores"]
-    )
+    spliceai_scores = paths.get("spliceai_scores", prioritization.spliceai_scores_path)
     prioritization = replace(
         prioritization,
         cadd_scores_path=paths["cadd_scores"],

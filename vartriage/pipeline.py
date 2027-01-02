@@ -1022,6 +1022,16 @@ class Pipeline:
                 f"got {config.genome_build!r}"
             )
 
+        api_build = getattr(config.api, "genome_build", None)
+        if api_build is not None and api_build != config.genome_build:
+            # Bundled score tables are picked by PipelineConfig.genome_build
+            # while API annotation uses APIConfig.genome_build; a mismatch
+            # would look up one assembly's coordinates in the other's tables.
+            raise ValueError(
+                f"APIConfig.genome_build ({api_build!r}) must match "
+                f"PipelineConfig.genome_build ({config.genome_build!r})"
+            )
+
         if config.annotation is not None:
             self._validate_annotation_config(config.annotation)
 
