@@ -211,7 +211,7 @@ Top-level configuration aggregating all sub-configs.
 | `sample` | `Optional[SampleConfig]` | `None` | None skips sample extraction |
 | `clinical_report` | `Optional[ClinicalReportConfig]` | `None` | Required for clinical formats |
 | `use_bundles` | `bool` | `False` | Auto-resolve reference paths from bundles |
-| `genome_build` | `str` | `"grch38"` | Build for bundle resolution |
+| `genome_build` | `str` | `"grch38"` | Build for bundle resolution: `"grch37"` or `"grch38"`; any other value raises `ValueError` |
 | `use_disease_thresholds` | `bool` | `False` | Select BA1/BS1/PM2 frequency gates per variant from disease context instead of the fixed defaults |
 | `api` | `Optional[object]` | `None` | APIConfig for API/hybrid mode |
 | `knowledge` | `Optional[KnowledgeBaseConfig]` | `None` | Gene-disease linkage knowledge base config |
@@ -598,6 +598,8 @@ Or via CLI:
 ```bash
 vartriage --vcf patient.vcf.gz --output results.json --use-bundles --genome-build grch38
 ```
+
+`Pipeline` fills each empty reference path from the installed bundle for that build: GENCODE, gnomAD and ClinVar into `AnnotationConfig`, and CADD, REVEL and SpliceAI into `PrioritizationConfig`. Paths you set are kept. When `annotation` is None, an `AnnotationConfig` is built only if the GENCODE bundle is installed, since annotation needs a gene annotation file. A bundle that is not installed is logged as a warning with its download command, and that source is unavailable for the run. A SpliceAI bundle is not used when `spliceai_db_path` is set.
 
 Explicitly provided paths always take precedence over bundle resolution. See [docs/bundles.md](bundles.md) for the full bundle user guide.
 

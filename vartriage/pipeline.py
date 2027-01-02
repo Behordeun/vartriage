@@ -28,6 +28,7 @@ from vartriage.knowledge.lof_mechanism import (
 )
 from vartriage.mito.genetic_code import is_mitochondrial
 from vartriage.models.config import (
+    SUPPORTED_GENOME_BUILDS,
     AnnotationConfig,
     PipelineConfig,
     PrioritizationConfig,
@@ -83,6 +84,11 @@ class Pipeline:
     """
 
     def __init__(self, config: PipelineConfig) -> None:
+        if config.use_bundles:
+            # Deferred import: the bundle package pulls in the downloader.
+            from vartriage.bundle.resolve import apply_bundles
+
+            config = apply_bundles(config)
         self._config = config
         self._warning_accumulator = WarningAccumulator(config.missing_data)
         self._validate_config(config)
@@ -1010,6 +1016,22 @@ class Pipeline:
         FileNotFoundError
             If any required reference file does not exist.
         """
+        if config.genome_build not in SUPPORTED_GENOME_BUILDS:
+            raise ValueError(
+                f"genome_build must be one of {sorted(SUPPORTED_GENOME_BUILDS)}, "
+                f"got {config.genome_build!r}"
+            )
+
+        api_build = getattr(config.api, "genome_build", None)
+        if api_build is not None and api_build != config.genome_build:
+            # Bundled score tables are picked by PipelineConfig.genome_build
+            # while API annotation uses APIConfig.genome_build; a mismatch
+            # would look up one assembly's coordinates in the other's tables.
+            raise ValueError(
+                f"APIConfig.genome_build ({api_build!r}) must match "
+                f"PipelineConfig.genome_build ({config.genome_build!r})"
+            )
+
         if config.annotation is not None:
             self._validate_annotation_config(config.annotation)
 

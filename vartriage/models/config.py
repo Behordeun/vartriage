@@ -46,6 +46,8 @@ DOMINANT_THRESHOLDS = DiseaseThresholds(ba1_af=0.001, bs1_af=0.0003, pm2_af=0.00
 RECESSIVE_THRESHOLDS = DiseaseThresholds(ba1_af=0.05, bs1_af=0.01, pm2_af=0.0001)
 DEFAULT_THRESHOLDS = DiseaseThresholds(ba1_af=0.05, bs1_af=0.01, pm2_af=0.0001)
 
+SUPPORTED_GENOME_BUILDS: frozenset[str] = frozenset({"grch37", "grch38"})
+
 
 @dataclass(frozen=True)
 class DiseaseContext:
