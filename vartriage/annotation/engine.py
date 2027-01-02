@@ -928,87 +928,97 @@ class AnnotationEngine:
         logger.info("CodonResolver attached: using FASTA-backed consequence calling")
 
     def _build_frequency_db(self, gnomad_path: Path) -> FrequencyDatabase:
-        """Pick the best frequency database available.
+        """Pick the best frequency database available (see build_frequency_db)."""
+        return build_frequency_db(gnomad_path)
 
-        Selects backend based on file extension:
-        - .vcf.bgz / .vcf.gz → tabix VCF backend (on-the-fly queries)
-        - .tsv / .tsv.gz → polars if available, otherwise pure-Python dict
+    def _build_clinvar_db(self, clinvar_path: Path | None) -> ClinVarDatabase | None:
+        """Pick the best ClinVar backend, or None (see build_clinvar_db)."""
+        return build_clinvar_db(clinvar_path)
 
-        Parameters
-        ----------
-        gnomad_path : Path
-            gnomAD reference file (VCF or TSV).
 
-        Returns
-        -------
-        FrequencyDatabase
-            Loaded frequency database.
-        """
-        gnomad_name = gnomad_path.name
-        if gnomad_name.endswith((".vcf.bgz", ".vcf.gz")):
-            from vartriage.annotation.frequency_tabix import TabixFrequencyDatabase
+def build_frequency_db(gnomad_path: Path) -> FrequencyDatabase:
+    """Pick the best frequency database available.
 
-            logger.info("Using tabix VCF backend for frequency lookup")
-            freq_db: FrequencyDatabase = TabixFrequencyDatabase()
-            freq_db.load(gnomad_path)
-            return freq_db
+    Selects backend based on file extension:
+    - .vcf.bgz / .vcf.gz → tabix VCF backend (on-the-fly queries)
+    - .tsv / .tsv.gz → polars if available, otherwise pure-Python dict
 
-        if _polars_available():
-            try:
-                from vartriage.annotation.frequency_polars import (
-                    PolarsFrequencyDatabase,
-                )
+    Parameters
+    ----------
+    gnomad_path : Path
+        gnomAD reference file (VCF or TSV).
 
-                logger.info("Using polars backend for frequency lookup")
-                polars_db: FrequencyDatabase = PolarsFrequencyDatabase()
-                polars_db.load(gnomad_path)
-                return polars_db
-            except Exception as exc:
-                logger.warning(
-                    "polars frequency backend failed, falling back to pure-Python: %s",
-                    exc,
-                )
+    Returns
+    -------
+    FrequencyDatabase
+        Loaded frequency database.
+    """
+    gnomad_name = gnomad_path.name
+    if gnomad_name.endswith((".vcf.bgz", ".vcf.gz")):
+        from vartriage.annotation.frequency_tabix import TabixFrequencyDatabase
 
-        from vartriage.annotation.frequency import DictFrequencyDatabase
-
-        logger.info("Using pure-Python backend for frequency lookup")
-        freq_db = DictFrequencyDatabase()
+        logger.info("Using tabix VCF backend for frequency lookup")
+        freq_db: FrequencyDatabase = TabixFrequencyDatabase()
         freq_db.load(gnomad_path)
         return freq_db
 
-    def _build_clinvar_db(self, clinvar_path: Path | None) -> ClinVarDatabase | None:
-        """Pick the best ClinVar backend, or None if no path given.
+    if _polars_available():
+        try:
+            from vartriage.annotation.frequency_polars import (
+                PolarsFrequencyDatabase,
+            )
 
-        Parameters
-        ----------
-        clinvar_path : Optional[Path]
-            ClinVar reference file, or None to skip.
+            logger.info("Using polars backend for frequency lookup")
+            polars_db: FrequencyDatabase = PolarsFrequencyDatabase()
+            polars_db.load(gnomad_path)
+            return polars_db
+        except Exception as exc:
+            logger.warning(
+                "polars frequency backend failed, falling back to pure-Python: %s",
+                exc,
+            )
 
-        Returns
-        -------
-        Optional[ClinVarDatabase]
-            Loaded ClinVar database, or None.
-        """
-        if clinvar_path is None:
-            return None
+    from vartriage.annotation.frequency import DictFrequencyDatabase
 
-        if _polars_available():
-            try:
-                from vartriage.annotation.clinvar_polars import PolarsClinVarDatabase
+    logger.info("Using pure-Python backend for frequency lookup")
+    freq_db = DictFrequencyDatabase()
+    freq_db.load(gnomad_path)
+    return freq_db
 
-                logger.info("Using polars backend for ClinVar lookup")
-                clinvar_db: ClinVarDatabase = PolarsClinVarDatabase()
-                clinvar_db.load(clinvar_path)
-                return clinvar_db
-            except Exception as exc:
-                logger.warning(
-                    "polars ClinVar backend failed, falling back to pure-Python: %s",
-                    exc,
-                )
 
-        from vartriage.annotation.clinvar import DictClinVarDatabase
+def build_clinvar_db(clinvar_path: Path | None) -> ClinVarDatabase | None:
+    """Pick the best ClinVar backend, or None if no path given.
 
-        logger.info("Using pure-Python backend for ClinVar lookup")
-        clinvar_db = DictClinVarDatabase()
-        clinvar_db.load(clinvar_path)
-        return clinvar_db
+    Parameters
+    ----------
+    clinvar_path : Optional[Path]
+        ClinVar reference file, or None to skip.
+
+    Returns
+    -------
+    Optional[ClinVarDatabase]
+        Loaded ClinVar database, or None.
+    """
+    if clinvar_path is None:
+        return None
+
+    if _polars_available():
+        try:
+            from vartriage.annotation.clinvar_polars import PolarsClinVarDatabase
+
+            logger.info("Using polars backend for ClinVar lookup")
+            clinvar_db: ClinVarDatabase = PolarsClinVarDatabase()
+            clinvar_db.load(clinvar_path)
+            return clinvar_db
+        except Exception as exc:
+            logger.warning(
+                "polars ClinVar backend failed, falling back to pure-Python: %s",
+                exc,
+            )
+
+    from vartriage.annotation.clinvar import DictClinVarDatabase
+
+    logger.info("Using pure-Python backend for ClinVar lookup")
+    clinvar_db = DictClinVarDatabase()
+    clinvar_db.load(clinvar_path)
+    return clinvar_db

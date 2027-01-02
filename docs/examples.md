@@ -686,7 +686,7 @@ Typical time: under 30 seconds for a 50-variant panel.
 
 ### Hybrid mode: local gnomAD + API for the rest
 
-Use a local gnomAD file you already have, let the API handle ClinVar and consequence annotation:
+Use a local gnomAD file you already have. VEP supplies consequence and gene, VEP fills frequencies for variants the file lacks, and the ClinVar API handles ClinVar (add `--clinvar` to read a local ClinVar file first):
 
 ```bash
 vartriage \

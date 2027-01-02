@@ -124,7 +124,7 @@ Annotate variants via remote APIs with zero local reference files:
 # Gene panel, no downloads needed
 vartriage --vcf panel.vcf --output results.json --mode api
 
-# Hybrid: local gnomAD + API for ClinVar/CADD
+# Hybrid: local gnomAD, API for consequence and ClinVar
 vartriage --vcf panel.vcf --output results.json --mode hybrid --gnomad gnomad.tsv
 
 # With NCBI API key for faster ClinVar queries

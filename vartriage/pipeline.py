@@ -1025,6 +1025,14 @@ class Pipeline:
                 f"got {config.genome_build!r}"
             )
 
+        for attribute, label in (
+            ("local_gnomad_path", "Hybrid-mode gnomAD file"),
+            ("local_clinvar_path", "Hybrid-mode ClinVar file"),
+        ):
+            local_path = getattr(config.api, attribute, None)
+            if local_path is not None:
+                self._check_path(local_path, label)
+
         api_build = getattr(config.api, "genome_build", None)
         if api_build is not None and api_build != config.genome_build:
             # Bundled score tables are picked by PipelineConfig.genome_build

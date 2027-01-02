@@ -652,6 +652,8 @@ url = ""                              # e.g., "http://proxy:8080"
 | `vep_daily_limit` | `int \| None` | `55000` | VEP daily request cap |
 | `proxy_url` | `str \| None` | `None` | HTTP proxy URL |
 | `preferred_frequency_source` | `Literal` | `"gnomad_exome"` | `"gnomad_exome"`, `"gnomad_genome"` |
+| `local_gnomad_path` | `Path \| None` | `None` | Hybrid mode only: local gnomAD read before VEP |
+| `local_clinvar_path` | `Path \| None` | `None` | Hybrid mode only: local ClinVar read before the ClinVar API |
 
 ### Environment Variables
 

@@ -125,6 +125,10 @@ class APIConfig:
         Explicit HTTP/HTTPS proxy URL. Also reads HTTP_PROXY/HTTPS_PROXY env.
     preferred_frequency_source
         Which gnomAD frequency to extract from VEP colocated_variants.
+    local_gnomad_path
+        Local gnomAD file read in hybrid mode before the VEP frequency.
+    local_clinvar_path
+        Local ClinVar TSV read in hybrid mode before the ClinVar API.
 
     Raises
     ------
@@ -152,8 +156,18 @@ class APIConfig:
     preferred_frequency_source: Literal["gnomad_exome", "gnomad_genome"] = (
         "gnomad_exome"
     )
+    local_gnomad_path: Path | None = None
+    local_clinvar_path: Path | None = None
 
     def __post_init__(self) -> None:
+        has_local_paths = (
+            self.local_gnomad_path is not None or self.local_clinvar_path is not None
+        )
+        if has_local_paths and self.mode != "hybrid":
+            raise ValueError(
+                "local_gnomad_path and local_clinvar_path are read only in "
+                f"hybrid mode, got mode={self.mode!r}"
+            )
         if self.vep_batch_size < 1 or self.vep_batch_size > 200:
             raise ValueError(f"vep_batch_size must be 1-200, got {self.vep_batch_size}")
         if self.max_retries < 0 or self.max_retries > 10:
@@ -214,9 +228,10 @@ class APIConfig:
         # Explicit overrides take final priority
         merged.update({k: v for k, v in overrides.items() if v is not None})
 
-        # Convert cache_path string to Path if needed
-        if "cache_path" in merged and isinstance(merged["cache_path"], str):
-            merged["cache_path"] = Path(merged["cache_path"]).expanduser()
+        # TOML gives paths as strings
+        for path_key in ("cache_path", "local_gnomad_path", "local_clinvar_path"):
+            if isinstance(merged.get(path_key), str):
+                merged[path_key] = Path(str(merged[path_key])).expanduser()
 
         # Filter to only valid APIConfig fields
         valid_fields = {f.name for f in cls.__dataclass_fields__.values()}
